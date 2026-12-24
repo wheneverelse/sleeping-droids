@@ -1,0 +1,75 @@
+--- a/include/rex/graphics/vulkan/command_processor.h
++++ b/include/rex/graphics/vulkan/command_processor.h
+@@ -617,6 +617,7 @@
+ 
+   VkDescriptorPool shared_memory_and_edram_descriptor_pool_ = VK_NULL_HANDLE;
+   VkDescriptorSet shared_memory_and_edram_descriptor_set_;
++  VkDescriptorSet empty_vertex_set_ = VK_NULL_HANDLE;
+ 
+   // Bytes 0x0...0x3FF - 256-entry gamma ramp table with B10G10R10X2 data (read
+   // as R10G10B10X2 with swizzle).
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -1036,7 +1036,8 @@
+   descriptor_pool_create_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+   descriptor_pool_create_info.pNext = nullptr;
+   descriptor_pool_create_info.flags = 0;
+-  descriptor_pool_create_info.maxSets = 1;
++  // Reserve one immutable, zero-binding set from the same persistent pool.
++  descriptor_pool_create_info.maxSets = 2;
+   descriptor_pool_create_info.poolSizeCount = 1;
+   descriptor_pool_create_info.pPoolSizes = descriptor_pool_sizes;
+   if (dfn.vkCreateDescriptorPool(device, &descriptor_pool_create_info, nullptr,
+@@ -1058,6 +1059,11 @@
+         "Failed to allocate the Vulkan descriptor set for shared memory and "
+         "EDRAM");
+     return false;
++  }
++  descriptor_set_allocate_info.pSetLayouts = &descriptor_set_layout_empty_;
++  if (dfn.vkAllocateDescriptorSets(device, &descriptor_set_allocate_info,
++                                   &empty_vertex_set_) != VK_SUCCESS) {
++    empty_vertex_set_ = VK_NULL_HANDLE;
+   }
+   VkDescriptorBufferInfo
+       shared_memory_descriptor_buffers_info[SharedMemory::kBufferSize / (128 << 20)];
+@@ -5204,6 +5210,11 @@
+   if (!submission_open_) {
+     submission_open_ = true;
+ 
++#ifdef HARBOUR_SUBMIT
++    char mode[PROP_VALUE_MAX] = {};
++    harbour::detail::sample.mode =
++        __system_property_get("debug.harbour.trace", mode) == 1 && mode[0] == '1';
++#endif
+     // Start a new deferred command buffer - will submit it to the real one in
+     // the end of the submission (when async pipeline object creation requests
+     // are fulfilled).
+@@ -6816,6 +6827,28 @@
+   }
+   uint32_t descriptor_sets_remaining =
+       descriptor_sets_needed & ~current_graphics_descriptor_sets_bound_up_to_date_;
++  // When set 2 has no bindings, send sets 1 and 3 together using the exact
++  // empty layout from this pipeline. The array is copied into the stream.
++  constexpr auto vertex = SpirvShaderTranslator::kDescriptorSetTexturesVertex;
++  constexpr auto constants = SpirvShaderTranslator::kDescriptorSetConstants;
++  constexpr auto pixel = SpirvShaderTranslator::kDescriptorSetTexturesPixel;
++  static_assert(constants == 1 && vertex == 2 && pixel == 3);
++  constexpr uint32_t pair = (1u << constants) | (1u << pixel);
++  if (
++#ifdef HARBOUR_SUBMIT
++      harbour::detail::sample.mode &&
++#endif
++      descriptor_sets_remaining == pair && !texture_count_vertex && !sampler_count_vertex &&
++      empty_vertex_set_ != VK_NULL_HANDLE &&
++      current_guest_graphics_pipeline_layout_->descriptor_set_layout_textures_vertex_ref() ==
++          descriptor_set_layout_empty_) {
++    VkDescriptorSet sets[] = {current_graphics_descriptor_sets_[constants], empty_vertex_set_,
++                              current_graphics_descriptor_sets_[pixel]};
++    deferred_command_buffer_.CmdVkBindDescriptorSets(
++        VK_PIPELINE_BIND_POINT_GRAPHICS,
++        current_guest_graphics_pipeline_layout_->GetPipelineLayout(), constants, 3, sets, 0, nullptr);
++    descriptor_sets_remaining = 0;
++  }
+   uint32_t descriptor_set_index;
+   while (rex::bit_scan_forward(descriptor_sets_remaining, &descriptor_set_index)) {
+     uint32_t descriptor_set_mask_tzcnt =

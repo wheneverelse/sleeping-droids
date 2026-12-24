@@ -1,0 +1,202 @@
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -12,6 +12,15 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <cctype>
++#include <android/log.h>
++#include <time.h>
++
++static int64_t paint_stamp() {
++  timespec ts{};
++  clock_gettime(CLOCK_MONOTONIC, &ts);
++  return int64_t(ts.tv_sec) * 1000000000 + ts.tv_nsec;
++}
++static std::atomic<int64_t> paint_requested_at{0};
+ #include <utility>
+ 
+ #include <rex/assert.h>
+@@ -447,6 +456,11 @@
+   // whether the UI needs to be drawn - the flag may be set to try reconnecting,
+   // for example.
+   if (ui_thread_paint_requested_.exchange(false, std::memory_order_relaxed)) {
++    auto stamp = paint_stamp();
++    auto request = paint_requested_at.exchange(0);
++    if (request && stamp >= request)
++      __android_log_print(ANDROID_LOG_ERROR, "HarbourPaint", "wake=%lld delay=%lld",
++                          (long long)stamp, (long long)((stamp - request) / 1000));
+     do_paint = true;
+   }
+   PaintResult paint_result = PaintResult::kNotPresented;
+@@ -599,6 +613,7 @@
+   // Now, it's known that `ready == writable` on the host presentation side.
+   // Take the next `writable` with this assumption about its current value in
+   // mind.
++  auto published = paint_stamp();
+   uint32_t last_acquired = last_acquired_and_ready & 3;
+   if (last_acquired == guest_output_mailbox_writable_) {
+     // The new image has already been acquired by the time the compare-exchange
+@@ -627,7 +642,13 @@
+         break;
+       case PaintMode::kUIThreadOnRequest:
+         // Only window paint requesting is accessible.
+-        RequestPaintOrConnectionRecoveryViaWindow(true);
++        {
++          bool sent = RequestPaintOrConnectionRecoveryViaWindow(true);
++          __android_log_print(ANDROID_LOG_ERROR, "HarbourPaint",
++              "publish=%lld guest=%llu replaced=%d merged=%d", (long long)published,
++              (unsigned long long)guest_frame_count(),
++              int(last_acquired != (last_acquired_and_ready >> 2)), int(!sent));
++        }
+         break;
+       case PaintMode::kGuestOutputThreadImmediately:
+         // Both painting and window paint requesting are accessible.
+@@ -843,6 +864,8 @@
+     desired_acquired_and_ready =
+         (old_acquired_and_ready & ~uint32_t(3)) | (old_acquired_and_ready >> 2);
+   }
++  __android_log_print(ANDROID_LOG_ERROR, "HarbourPaint", "consume=%lld fresh=%d",
++      (long long)paint_stamp(), int(old_acquired_and_ready != desired_acquired_and_ready));
+   uint32_t mailbox_index = desired_acquired_and_ready & 3;
+   // Give the current acquired image to the caller, or UINT32_MAX if it's
+   // inactive.
+@@ -1422,6 +1445,7 @@
+     // Invalidation pending already, no need to do it twice.
+     return false;
+   }
++  paint_requested_at.store(paint_stamp());
+   if (force_ui_thread_paint_tick) {
+     ForceUIThreadPaintTick();
+   }
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -1547,6 +1547,8 @@
+ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_drawers) {
+   // Begin the submission in place of the one not currently potentially used on
+   // the GPU.
++  using PaintClock = std::chrono::steady_clock;
++  const auto start_paint = PaintClock::now();
+   uint64_t current_paint_submission_index =
+       paint_context_.submission_tracker.GetCurrentSubmission();
+   uint64_t paint_submission_count = uint64_t(paint_context_.submissions.size());
+@@ -1554,6 +1556,7 @@
+     paint_context_.submission_tracker.AwaitSubmissionCompletion(current_paint_submission_index -
+                                                                 paint_submission_count);
+   }
++  const auto fence_done = PaintClock::now();
+   const PaintContext::Submission& paint_submission =
+       *paint_context_.submissions[current_paint_submission_index % paint_submission_count];
+ 
+@@ -1604,6 +1607,7 @@
+     const char* value = std::getenv("HARBOUR_PRESENT_HZ");
+     return value ? std::atoi(value) : 30;
+   }();
++  const auto before_pacing = PaintClock::now();
+   if (cap >= 15 && cap <= 120) {
+     using Clock = std::chrono::steady_clock;
+     static const auto period = std::chrono::nanoseconds(1000000000LL / cap);
+@@ -1617,11 +1621,13 @@
+     deadline += period;
+   }
+ #endif
++  const auto before_acquire = PaintClock::now();
+   VkSemaphore acquire_semaphore = paint_submission.acquire_semaphore();
+   uint32_t swapchain_image_index;
+   VkResult acquire_result =
+       dfn.vkAcquireNextImageKHR(device, paint_context_.swapchain, UINT64_MAX, acquire_semaphore,
+                                 VK_NULL_HANDLE, &swapchain_image_index);
++  const auto acquired = PaintClock::now();
+   switch (acquire_result) {
+     case VK_SUCCESS:
+     case VK_SUBOPTIMAL_KHR:
+@@ -2191,6 +2197,7 @@
+     swapchain_image_clear_needed = false;
+   }
+ 
++  const auto ui_begin = PaintClock::now();
+   if (execute_ui_drawers) {
+     // Draw the UI.
+     VulkanUIDrawContext ui_draw_context(
+@@ -2204,6 +2211,8 @@
+   dfn.vkCmdEndRenderPass(draw_command_buffer);
+ 
+   dfn.vkEndCommandBuffer(draw_command_buffer);
++  const auto recorded = PaintClock::now();
++  auto before_lock = recorded, locked = recorded, queued = recorded;
+ 
+   VkPipelineStageFlags acquire_semaphore_wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+   VkCommandBuffer command_buffers[2];
+@@ -2245,11 +2254,14 @@
+       ui_fence_acquisition = ui_submission_tracker_.AcquireFenceToAdvanceSubmission();
+     }
+     VkResult submit_result;
++    before_lock = PaintClock::now();
+     {
+       const VulkanDevice::Queue::Acquisition queue_acquisition =
+           vulkan_device_->AcquireQueue(vulkan_device_->queue_family_graphics_compute(), 0);
++      locked = PaintClock::now();
+       submit_result =
+           dfn.vkQueueSubmit(queue_acquisition.queue(), 1, &submit_info, fence_acqusition.fence());
++      queued = PaintClock::now();
+       if (ui_fence_acquisition.fence() != VK_NULL_HANDLE && submit_result == VK_SUCCESS) {
+         if (dfn.vkQueueSubmit(queue_acquisition.queue(), 0, nullptr,
+                               ui_fence_acquisition.fence()) != VK_SUCCESS) {
+@@ -2286,12 +2298,22 @@
+   present_info.pSwapchains = &paint_context_.swapchain;
+   present_info.pImageIndices = &swapchain_image_index;
+   present_info.pResults = nullptr;
++  const auto submitted = PaintClock::now();
+   VkResult present_result;
+   {
+     const VulkanDevice::Queue::Acquisition queue_acquisition =
+         vulkan_device_->AcquireQueue(paint_context_.present_queue_family, 0);
+     present_result = dfn.vkQueuePresentKHR(queue_acquisition.queue(), &present_info);
+   }
++  const auto end_paint = PaintClock::now();
++  auto us = [](auto d) { return (long long)std::chrono::duration_cast<std::chrono::microseconds>(d).count(); };
++  __android_log_print(ANDROID_LOG_ERROR, "HarbourPaint",
++      "end=%lld fence=%lld init=%lld pace=%lld acquire=%lld draw=%lld present=%lld result=%d setup=%lld ui=%lld prep=%lld lock=%lld submit=%lld signal=%lld",
++      (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(end_paint.time_since_epoch()).count(),
++      us(fence_done-start_paint), us(before_pacing-fence_done), us(before_acquire-before_pacing),
++      us(acquired-before_acquire), us(submitted-acquired), us(end_paint-submitted), int(present_result),
++      us(ui_begin-acquired), us(recorded-ui_begin), us(before_lock-recorded),
++      us(locked-before_lock), us(queued-locked), us(submitted-queued));
+   switch (present_result) {
+     case VK_SUCCESS:
+       harbour_presents.fetch_add(1, std::memory_order_relaxed);
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -71,6 +71,9 @@
+     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+ 
+ #include "../harbour_cost.h"
++#include <sys/system_properties.h>
++#include <android/log.h>
++#include <chrono>
+ 
+ namespace rex::graphics::vulkan {
+ 
+@@ -5152,7 +5155,22 @@
+   // is still available, and whether the await was successful.
+   uint64_t await_submission =
+       is_opening_frame ? closed_frame_submissions_[frame_current_ % kMaxFramesInFlight] : 0;
+-  CheckSubmissionFenceAndDeviceLoss(await_submission);
++  if (is_opening_frame) {
++    char value[PROP_VALUE_MAX] = {};
++    __system_property_get("debug.harbour.depth", value);
++    const uint64_t depth = value[0] == '1' ? 1 : value[0] == '2' ? 2 : kMaxFramesInFlight;
++    if (frame_current_ > depth)
++      await_submission = std::max(await_submission,
++          closed_frame_submissions_[(frame_current_ - depth) % kMaxFramesInFlight]);
++    const auto start = std::chrono::steady_clock::now();
++    CheckSubmissionFenceAndDeviceLoss(await_submission);
++    const auto done = std::chrono::steady_clock::now();
++    __android_log_print(ANDROID_LOG_ERROR, "HarbourPaint", "open=%lld depth=%d wait=%lld",
++        (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(done.time_since_epoch()).count(),
++        int(depth), (long long)std::chrono::duration_cast<std::chrono::microseconds>(done-start).count());
++  } else {
++    CheckSubmissionFenceAndDeviceLoss(await_submission);
++  }
+   if (device_lost_ || submission_completed_ < await_submission) {
+     return false;
+   }

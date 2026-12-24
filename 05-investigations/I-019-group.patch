@@ -1,0 +1,11 @@
+--- a/include/rex/graphics/vulkan/render_target_cache.h
++++ b/include/rex/graphics/vulkan/render_target_cache.h
+@@ -674,7 +674,7 @@
+   // group size on Vulkan, and the maximum number of lanes in a subgroup on
+   // Vulkan.
+   static constexpr uint32_t kDumpSamplesPerGroupX = 8;
+-  static constexpr uint32_t kDumpSamplesPerGroupY = 16;
++  static constexpr uint32_t kDumpSamplesPerGroupY = 8;
+ 
+   union DumpPitches {
+     uint32_t pitches;

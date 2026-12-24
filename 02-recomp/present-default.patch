@@ -1,0 +1,9 @@
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -1609,5 +1609,5 @@
+   static const int cap = [] {
+     const char* value = std::getenv("HARBOUR_PRESENT_HZ");
+-    return value ? std::atoi(value) : 60;
++    return value ? std::atoi(value) : 30;
+   }();
+   if (cap >= 15 && cap <= 120) {

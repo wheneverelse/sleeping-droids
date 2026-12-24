@@ -1,0 +1,96 @@
+--- a/include/rex/graphics/vulkan/deferred_command_buffer.h
++++ b/include/rex/graphics/vulkan/deferred_command_buffer.h
+@@ -225,7 +225,8 @@
+   }
+ 
+-  void CmdVkDispatch(uint32_t group_count_x, uint32_t group_count_y, uint32_t group_count_z) {
++  void CmdVkDispatch(uint32_t kind, uint32_t group_count_x, uint32_t group_count_y, uint32_t group_count_z) {
+     auto& args = *reinterpret_cast<ArgsVkDispatch*>(
+         WriteCommand(Command::kVkDispatch, sizeof(ArgsVkDispatch)));
++    args.kind = kind;
+     args.group_count_x = group_count_x;
+     args.group_count_y = group_count_y;
+@@ -496,4 +497,5 @@
+ 
+   struct ArgsVkDispatch {
++    uint32_t kind;
+     uint32_t group_count_x;
+     uint32_t group_count_y;
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -1299,5 +1299,5 @@
+           }
+           command_processor_.SubmitBarriers(true);
+-          command_buffer.CmdVkDispatch(copy_group_count_x, copy_group_count_y, 1);
++          command_buffer.CmdVkDispatch(0, copy_group_count_x, copy_group_count_y, 1);
+ 
+           // Invalidate textures and mark the range as scaled if needed.
+@@ -1358,5 +1358,5 @@
+                                             sizeof(depth_clear_constants), &depth_clear_constants);
+           command_processor_.SubmitBarriers(true);
+-          command_buffer.CmdVkDispatch(clear_group_count.first, clear_group_count.second, 1);
++          command_buffer.CmdVkDispatch(1, clear_group_count.first, clear_group_count.second, 1);
+         }
+         if (clear_color) {
+@@ -1378,5 +1378,5 @@
+           }
+           command_processor_.SubmitBarriers(true);
+-          command_buffer.CmdVkDispatch(clear_group_count.first, clear_group_count.second, 1);
++          command_buffer.CmdVkDispatch(1, clear_group_count.first, clear_group_count.second, 1);
+         }
+         MarkEdramBufferModified();
+@@ -4665,5 +4665,5 @@
+             sizeof(host_depth_store_rectangle_constant), &host_depth_store_rectangle_constant);
+         command_processor_.SubmitBarriers(true);
+-        command_buffer.CmdVkDispatch(group_count_x, group_count_y, 1);
++        command_buffer.CmdVkDispatch(2, group_count_x, group_count_y, 1);
+         MarkEdramBufferModified();
+       }
+@@ -6152,5 +6152,7 @@
+       }
+       command_processor_.SubmitBarriers(true);
+-      command_buffer.CmdVkDispatch(
++      command_buffer.CmdVkDispatch(3 | (uint32_t(rt_key.resource_format) << 8) |
++          (uint32_t(rt_key.msaa_samples) << 16) |
++          (uint32_t(rt_key.is_depth) << 20),
+           (draw_resolution_scale_x() *
+                (xenos::kEdramTileWidthSamples >> uint32_t(rt_key.Is64bpp())) *
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -1610,5 +1610,5 @@
+       }
+       command_processor_.SubmitBarriers(true);
+-      command_buffer.CmdVkDispatch(group_count_x, group_count_y, load_constants.size_blocks[2]);
++      command_buffer.CmdVkDispatch(4, group_count_x, group_count_y, load_constants.size_blocks[2]);
+       load_constants.guest_offset += level_array_slice_stride_bytes_scaled;
+       load_constants.host_offset += uint32_t(level_host_layout.slice_size_bytes);
+@@ -1710,5 +1710,5 @@
+         }
+         command_processor_.SubmitBarriers(true);
+-        command_buffer.CmdVkDispatch(group_count_x, group_count_y,
++        command_buffer.CmdVkDispatch(5, group_count_x, group_count_y,
+                                      load_constants_float_convert.size_blocks[2]);
+         load_constants_float_convert.guest_offset += level_array_slice_stride_bytes;
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -2684,5 +2684,5 @@
+           uint32_t group_count_x = (guest_output_width + 15) / 16;
+           uint32_t group_count_y = (guest_output_height + 7) / 8;
+-          deferred_command_buffer_.CmdVkDispatch(group_count_x, group_count_y, 1);
++          deferred_command_buffer_.CmdVkDispatch(6, group_count_x, group_count_y, 1);
+ 
+           if (use_fxaa) {
+@@ -2755,5 +2755,5 @@
+                                             ? swap_fxaa_extreme_pipeline_
+                                             : swap_fxaa_pipeline_);
+-            deferred_command_buffer_.CmdVkDispatch(group_count_x, group_count_y, 1);
++            deferred_command_buffer_.CmdVkDispatch(6, group_count_x, group_count_y, 1);
+           }
+ 
+@@ -4648,5 +4648,5 @@
+                                                      resolve_downscale_pipeline_layout_, 0, 1,
+                                                      &descriptor_set, 0, nullptr);
+-    deferred_command_buffer_.CmdVkDispatch(tile_count, 1, 1);
++    deferred_command_buffer_.CmdVkDispatch(6, tile_count, 1, 1);
+ 
+     VkBufferMemoryBarrier downscale_barrier = {};

@@ -1,0 +1,86 @@
+--- a/include/rex/system/mmio_handler.h
++++ b/include/rex/system/mmio_handler.h
+@@ -58,6 +58,11 @@
+                                               AccessViolationCallback access_violation_callback,
+                                               void* access_violation_callback_context);
+   static MMIOHandler* global_handler();
++
++  // Set during installation, before guest execution. Queried with the
++  // global critical region held, using the access violation context.
++  using WriteWatchCheck = bool (*)(void*, uint32_t);
++  void SetWriteWatchCheck(WriteWatchCheck check) { write_watch_check_ = check; }
+ 
+   bool RegisterRange(uint32_t virtual_address, uint32_t mask, uint32_t size, void* context,
+                      MMIOReadCallback read_callback, MMIOWriteCallback write_callback);
+--- a/include/rex/system/mmio_handler.h
++++ b/include/rex/system/mmio_handler.h
+@@ -84,6 +84,7 @@
+   HostToGuestVirtual host_to_guest_virtual_;
+   const void* host_to_guest_virtual_context_;
+ 
++  WriteWatchCheck write_watch_check_ = nullptr;
+   AccessViolationCallback access_violation_callback_;
+   void* access_violation_callback_context_;
+ 
+--- a/include/rex/system/xmemory.h
++++ b/include/rex/system/xmemory.h
+@@ -315,6 +315,14 @@
+ 
+   void EnableAccessCallbacks(uint32_t physical_address, uint32_t length,
+                              bool enable_invalidation_notifications, bool enable_data_providers);
++  // Caller holds the global critical region. Match TriggerCallbacks,
++  // including the host offset of the E0000000 alias.
++  bool IsWriteWatched(uint32_t address) const {
++    uint32_t relative = address - heap_base_;
++    return relative < heap_size_ &&
++           IsHostPageWriteWatched((relative + host_address_offset()) / system_page_size_);
++  }
++
+   // Returns true if any page in the range was watched.
+   bool TriggerCallbacks(std::unique_lock<std::recursive_mutex> global_lock_locked_once,
+                         uint32_t virtual_address, uint32_t length, bool is_write,
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -243,6 +243,11 @@
+     assert_always();
+     return false;
+   }
++  mmio_handler_->SetWriteWatchCheck([](void* context, uint32_t address) {
++    auto* heap = static_cast<Memory*>(context)->LookupHeap(address);
++    return heap && heap->heap_type() == memory::HeapType::kGuestPhysical &&
++           static_cast<const PhysicalHeap*>(heap)->IsWriteWatched(address);
++  });
+   REXSYS_DEBUG("Installed MMIO handler for physical address translation");
+ 
+   // ?
+--- a/src/system/mmio_handler.cpp
++++ b/src/system/mmio_handler.cpp
+@@ -510,13 +510,21 @@
+     // clears the watch we just hit).
+     // Do this under the lock so we don't introduce another race condition.
+     auto lock = global_critical_region_.Acquire();
+-    memory::PageAccess cur_access;
+-    size_t page_length = memory::page_size();
+-    memory::QueryProtect(fault_host_address, page_length, cur_access);
+-    if (cur_access != memory::PageAccess::kNoAccess &&
+-        (!is_write || cur_access != memory::PageAccess::kReadOnly)) {
+-      // Another thread has cleared this watch. Abort.
+-      return true;
++    // A live watch on this exact alias already requires invalidation.
++    // Avoid rebuilding /proc/self/maps under the shared lock. Reads,
++    // cleared watches and direct physical accesses retain the OS recheck.
++    bool watched = is_write && ex->fault_address() < uint64_t(physical_membase_) &&
++                   write_watch_check_ &&
++                   write_watch_check_(access_violation_callback_context_, fault_guest_virtual_address);
++    if (!watched) {
++      memory::PageAccess cur_access;
++      size_t page_length = memory::page_size();
++      memory::QueryProtect(fault_host_address, page_length, cur_access);
++      if (cur_access != memory::PageAccess::kNoAccess &&
++          (!is_write || cur_access != memory::PageAccess::kReadOnly)) {
++        // Another thread has cleared this watch. Abort.
++        return true;
++      }
+     }
+     // The address is not found within any range, so either a write watch or an
+     // actual access violation.

@@ -1,0 +1,92 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4357,55 +4357,69 @@
+   };
+ 
+   const uint32_t write_index = readback.current_index;
+   const uint32_t read_index = 1 - write_index;
+-  const uint32_t readback_size = AlignReadbackBufferSize(total_size);
+-  if (!ensure_readback_slot(write_index, readback_size)) {
++  // The key already includes the exact byte count. A larger request can't
++  // reuse this entry. Vulkan still supplies the actual allocation requirements.
++  if (!ensure_readback_slot(write_index, total_size)) {
+     return IssueDraw_MemexportReadbackFullPath(total_size);
+   }
+ 
+   shared_memory_->Use(VulkanSharedMemory::Usage::kRead);
+   SubmitBarriers(true);
+ 
+-  uint32_t readback_offset = 0;
+-  for (const draw_util::MemExportRange& memexport_range : memexport_ranges_) {
+-    VkBufferCopy readback_region = {};
+-    readback_region.srcOffset = memexport_range.base_address_dwords << 2;
+-    readback_region.dstOffset = readback_offset;
+-    readback_region.size = memexport_range.size_bytes;
+-    deferred_command_buffer_.CmdVkCopyBuffer(shared_memory_->buffer(),
+-                                             readback.buffers[write_index], 1, &readback_region);
+-    readback_offset += memexport_range.size_bytes;
++  // All regions use the same buffer pair and pack into disjoint destinations.
++  VkBufferCopy* region = deferred_command_buffer_.CmdCopyBufferEmplace(
++      shared_memory_->buffer(), readback.buffers[write_index],
++      static_cast<uint32_t>(memexport_ranges_.size()));
++  VkDeviceSize readback_offset = 0;
++  for (const auto& range : memexport_ranges_) {
++    region->srcOffset = VkDeviceSize(range.base_address_dwords) << 2;
++    region->dstOffset = readback_offset;
++    region->size = range.size_bytes;
++    readback_offset += range.size_bytes;
++    ++region;
+   }
+   PushBufferMemoryBarrier(readback.buffers[write_index], 0, total_size,
+                           VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                           VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT);
+   readback.submission_written[write_index] = GetCurrentSubmission();
+   readback.written_size[write_index] = total_size;
+ 
+   CheckSubmissionFenceAndDeviceLoss(0);
+-  bool previous_slot_ready =
++  if (device_lost_) {
++    return false;
++  }
++  const bool previous_slot_ready =
+       readback.buffers[read_index] != VK_NULL_HANDLE &&
+       readback.memories[read_index] != VK_NULL_HANDLE &&
+       readback.mapped_data[read_index] != nullptr && total_size <= readback.sizes[read_index] &&
+       total_size <= readback.written_size[read_index] && readback.submission_written[read_index] &&
+       readback.submission_written[read_index] <= submission_completed_;
+   if (harbour::enabled && !previous_slot_ready) ++harbour::frame.misses;
+-  if (!previous_slot_ready) {
+-    IssueDraw_MemexportReadbackFullPath(total_size);
+-    readback.current_index = read_index;
+-    return true;
+-  }
++  // A cold or late previous slot requires this draw's bytes. The persistent
++  // slot already has the same transfer and host barrier as the full path.
++  // Wait for that transfer instead of allocating and copying it a second time.
++  if (!previous_slot_ready &&
++      (!AwaitAllQueueOperationsCompletion() || device_lost_ ||
++       readback.submission_written[write_index] > submission_completed_)) {
++    REXGPU_ERROR("Failed to complete Vulkan memexport readback");
++    return false;
++  }
++  const uint32_t source_index = previous_slot_ready ? read_index : write_index;
+ 
+   VkMappedMemoryRange readback_memory_range = {};
+   readback_memory_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+-  readback_memory_range.memory = readback.memories[read_index];
++  readback_memory_range.memory = readback.memories[source_index];
+   readback_memory_range.offset = 0;
+   readback_memory_range.size = VK_WHOLE_SIZE;
+-  dfn.vkInvalidateMappedMemoryRanges(device, 1, &readback_memory_range);
++  if (dfn.vkInvalidateMappedMemoryRanges(device, 1, &readback_memory_range) != VK_SUCCESS) {
++    REXGPU_ERROR("Failed to invalidate Vulkan memexport readback");
++    return false;
++  }
+ 
+   const uint8_t* readback_bytes =
+-      reinterpret_cast<const uint8_t*>(readback.mapped_data[read_index]);
++      reinterpret_cast<const uint8_t*>(readback.mapped_data[source_index]);
+   for (const draw_util::MemExportRange& memexport_range : memexport_ranges_) {
+     std::memcpy(memory_->TranslatePhysical(memexport_range.base_address_dwords << 2),
+                 readback_bytes, memexport_range.size_bytes);
+     readback_bytes += memexport_range.size_bytes;

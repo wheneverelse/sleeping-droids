@@ -1,0 +1,65 @@
+--- a/src/graphics/vulkan/deferred_command_buffer.cpp
++++ b/src/graphics/vulkan/deferred_command_buffer.cpp
+@@ -19,6 +19,7 @@
+ #include <rex/graphics/vulkan/command_processor.h>
+ #include <rex/graphics/vulkan/deferred_command_buffer.h>
+ #include <rex/math.h>
++#include "../harbour_gpu.h"
+ 
+ namespace rex::graphics::vulkan {
+ 
+@@ -39,6 +40,7 @@
+ 
+   const ui::vulkan::VulkanDevice::Functions& dfn =
+       command_processor_.GetVulkanDevice()->functions();
++  auto* sample = harbour_gpu::replay;
+   const uintmax_t* stream = command_stream_.data();
+   size_t stream_remaining = command_stream_.size();
+   while (stream_remaining) {
+@@ -140,6 +142,7 @@
+ 
+       case Command::kVkCopyBuffer: {
+         auto& args = *reinterpret_cast<const ArgsVkCopyBuffer*>(stream);
++        if (sample) ++sample->count.copies;
+         dfn.vkCmdCopyBuffer(command_buffer, args.src_buffer, args.dst_buffer, args.region_count,
+                             reinterpret_cast<const VkBufferCopy*>(
+                                 reinterpret_cast<const uint8_t*>(stream) +
+@@ -165,18 +168,22 @@
+ 
+       case Command::kVkDispatch: {
+         auto& args = *reinterpret_cast<const ArgsVkDispatch*>(stream);
++        if (sample) sample->before(command_buffer, args.kind, args.group_count_x, args.group_count_y, args.group_count_z);
+         dfn.vkCmdDispatch(command_buffer, args.group_count_x, args.group_count_y,
+                           args.group_count_z);
++        if (sample) sample->after(command_buffer, args.kind);
+       } break;
+ 
+       case Command::kVkDraw: {
+         auto& args = *reinterpret_cast<const ArgsVkDraw*>(stream);
++        if (sample) sample->draw(uint64_t(args.vertex_count) * args.instance_count);
+         dfn.vkCmdDraw(command_buffer, args.vertex_count, args.instance_count, args.first_vertex,
+                       args.first_instance);
+       } break;
+ 
+       case Command::kVkDrawIndexed: {
+         auto& args = *reinterpret_cast<const ArgsVkDrawIndexed*>(stream);
++        if (sample) sample->draw(uint64_t(args.index_count) * args.instance_count);
+         dfn.vkCmdDrawIndexed(command_buffer, args.index_count, args.instance_count,
+                              args.first_index, args.vertex_offset, args.first_instance);
+       } break;
+@@ -188,6 +194,7 @@
+ 
+       case Command::kVkEndRenderPass:
+         dfn.vkCmdEndRenderPass(command_buffer);
++        if (sample) sample->finish_pass(command_buffer);
+         break;
+ 
+       case Command::kVkBeginRendering: {
+@@ -227,6 +234,7 @@
+ 
+       case Command::kVkEndRendering:
+         dfn.vkCmdEndRendering(command_buffer);
++        if (sample) sample->finish_pass(command_buffer);
+         break;
+ 
+       case Command::kVkPipelineBarrier: {

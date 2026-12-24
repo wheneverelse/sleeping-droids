@@ -1,0 +1,8 @@
+// Keep the release and local test installs independent, including their saves.
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin("com.android.application") {
+        project.androidComponents.finalizeDsl { dsl ->
+            dsl.defaultConfig.applicationId = "com.wheneverelse.sleepingdroids"
+        }
+    }
+}

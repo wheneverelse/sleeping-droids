@@ -1,0 +1,27 @@
+--- a/android/app/src/main/cpp/android_main.cpp
++++ b/android/app/src/main/cpp/android_main.cpp
+@@ -487,13 +487,17 @@
+ // android-custom-vulkan SDK patch). Silent no-op when nothing is configured.
+ void LoadCustomVulkanDriver(const std::string& internal_dir, const std::string& lib_dir) {
+ #if REX_HAVE_ADRENOTOOLS
+-  const std::string cfg = internal_dir + "/" + kDriverDirName + "/" + kDriverConfigName;
+-  const std::string spec = ReadTrimmedFile(cfg);  // "<subdir>/<libvulkan_freedreno.so>"
+-  if (spec.empty()) return;
+-  const auto slash = spec.rfind('/');
+-  const std::string dir = internal_dir + "/" + kDriverDirName + "/" +
+-                          (slash == std::string::npos ? "" : spec.substr(0, slash)) + "/";
+-  const std::string so = slash == std::string::npos ? spec : spec.substr(slash + 1);
++  // Private diagnostic only. The marker cannot supply executable paths.
++  const char* external = SDL_GetAndroidExternalStoragePath();
++  std::error_code marker_error;
++  if (!external || !std::filesystem::is_regular_file(
++      std::string(external) + "/i015-gungnir", marker_error)) {
++    ALOGE("HarbourDriver requested=system");
++    return;
++  }
++  ALOGE("HarbourDriver requested=gungnir");
++  const std::string dir = lib_dir + "/";
++  const std::string so = "libvulkan_freedreno.so";
+   std::error_code ec;
+   if (!std::filesystem::is_regular_file(dir + so, ec)) {
+     ALOGE("custom GPU driver configured but %s%s is missing - using the system driver", dir.c_str(), so.c_str());

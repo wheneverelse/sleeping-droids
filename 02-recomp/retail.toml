@@ -1,0 +1,42 @@
+# Base 76B40B17, v0.0.0.10. Indirect calls and shared function tails.
+# Targets cross-checked against https://github.com/YottaImoto/SDNX/blob/HEAD/nx/desktop/overrides.toml
+# The first Odin launch reached 0x82355C58 from 0x823735A8.
+
+[functions]
+"0x821C2AA0" = {}
+"0x82248850" = {}
+"0x82252EE0" = {}
+"0x8233E2B8" = {}
+"0x82343DE0" = {}
+"0x823470E8" = {}
+"0x82355C58" = {}
+"0x8235AD88" = {}
+"0x8235AE48" = {}
+"0x82406CD8" = {}
+"0x8244EDE0" = {}
+"0x8247BFF0" = {}
+"0x8261EBB0" = { share_registers = true }
+"0x8261EC98" = { share_registers = true }
+"0x8261ED10" = { share_registers = true }
+"0x8261ED88" = { share_registers = true }
+"0x8261EE00" = { share_registers = true }
+"0x82634DA0" = {}
+"0x829107A0" = {}
+"0x829107C8" = {}
+"0x829107E0" = {}
+"0x829107F8" = {}
+"0x82910810" = {}
+"0x82910828" = {}
+"0x82A4FC20" = {}
+"0x82AD3960" = {}
+"0x82B23308" = {}
+"0x82B3A830" = {}
+"0x82B5D078" = {}
+"0x82C24420" = {}
+"0x82C24440" = {}
+"0x82C29700" = {}
+"0x82C2B300" = {}
+"0x82C2DB10" = {}
+"0x82C3D5B8" = {}
+# Stack probe receives the requested stack size in r12.
+"0x82C0AAA4" = { share_registers = true }

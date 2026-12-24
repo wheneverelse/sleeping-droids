@@ -1,0 +1,15 @@
+--- a/src/ui/windowed_app_context_sdl.cpp
++++ b/src/ui/windowed_app_context_sdl.cpp
+@@ -85,6 +85,12 @@
+ }
+ 
+ int SDLWindowedAppContext::RunMainMessageLoop() {
++#if REX_PLATFORM_ANDROID
++  // Harbour waits for single events. SDL's poll-loop sentinel is an
++  // added event that wakes Android_PumpEvents even on an empty queue.
++  // Leave wakeups for real paint, input and lifecycle events intact.
++  SDL_SetHint(SDL_HINT_POLL_SENTINEL, "0");
++#endif
+   while (!HasQuitFromUIThread()) {
+     SDL_Event event;
+     if (!SDL_WaitEvent(&event)) {

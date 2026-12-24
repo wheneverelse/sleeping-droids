@@ -1,0 +1,162 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -71,6 +71,7 @@
+     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+ 
+ #include "../harbour_cost.h"
++#include "../harbour_gpu.h"
+ 
+ namespace rex::graphics::vulkan {
+ 
+@@ -2062,10 +2063,12 @@
+ 
+   deferred_command_buffer_.Reset();
+   for (const auto& command_buffer_pair : command_buffers_submitted_) {
++    harbour_gpu::probe.release(vulkan_device, command_buffer_pair.second.buffer);
+     dfn.vkDestroyCommandPool(device, command_buffer_pair.second.pool, nullptr);
+   }
+   command_buffers_submitted_.clear();
+   for (const CommandBuffer& command_buffer : command_buffers_writable_) {
++    harbour_gpu::probe.release(vulkan_device, command_buffer.buffer);
+     dfn.vkDestroyCommandPool(device, command_buffer.pool, nullptr);
+   }
+   command_buffers_writable_.clear();
+@@ -3117,6 +3120,7 @@
+     } else {
+       deferred_command_buffer_.CmdVkEndRenderPass();
+     }
++    harbour_gpu::probe.work.end();
+     in_render_pass_ = false;
+   }
+ 
+@@ -3191,6 +3195,7 @@
+     } else {
+       deferred_command_buffer_.CmdVkEndRenderPass();
+     }
++    harbour_gpu::probe.work.end();
+     in_render_pass_ = false;
+   }
+ 
+@@ -3270,6 +3275,7 @@
+   }
+   current_render_pass_ = VK_NULL_HANDLE;
+   current_framebuffer_ = nullptr;
++  harbour_gpu::probe.work.end();
+   in_render_pass_ = false;
+ }
+ 
+@@ -4148,6 +4154,7 @@
+   if (primitive_processing_result.index_buffer_type ==
+           PrimitiveProcessor::ProcessedIndexBufferType::kNone ||
+       shader_32bit_index_dma) {
++    harbour_gpu::probe.work.draw();
+     deferred_command_buffer_.CmdVkDraw(primitive_processing_result.host_draw_vertex_count, 1, 0, 0);
+   } else {
+     std::pair<VkBuffer, VkDeviceSize> index_buffer;
+@@ -4179,6 +4186,7 @@
+         primitive_processing_result.host_index_format == xenos::IndexFormat::kInt16
+             ? VK_INDEX_TYPE_UINT16
+             : VK_INDEX_TYPE_UINT32);
++    harbour_gpu::probe.work.draw();
+     deferred_command_buffer_.CmdVkDrawIndexed(primitive_processing_result.host_draw_vertex_count, 1,
+                                               0, 0, 0);
+   }
+@@ -5073,6 +5081,7 @@
+     if (command_buffer_pair.first > submission_completed_) {
+       break;
+     }
++    harbour_gpu::probe.retire(command_buffer_pair.second.buffer, command_buffer_pair.first);
+     command_buffers_writable_.push_back(command_buffer_pair.second);
+     command_buffers_submitted_.pop_front();
+   }
+@@ -5426,7 +5435,9 @@
+       REXGPU_ERROR("Failed to begin a Vulkan command buffer");
+       return false;
+     }
++    harbour_gpu::probe.begin(vulkan_device, command_buffer.buffer, frame_current_, is_closing_frame);
+     deferred_command_buffer_.Execute(command_buffer.buffer);
++    harbour_gpu::probe.end(command_buffer.buffer);
+     if (dfn.vkEndCommandBuffer(command_buffer.buffer) != VK_SUCCESS) {
+       REXGPU_ERROR("Failed to end a Vulkan command buffer");
+       return false;
+@@ -5454,6 +5465,7 @@
+       REXGPU_ERROR("Failed to reset a Vulkan submission fence");
+       return false;
+     }
++    harbour_gpu::probe.slots.at(command_buffer.buffer).issue = harbour::now();
+     VkResult submit_result;
+     {
+       ui::vulkan::VulkanDevice::Queue::Acquisition queue_acquisition =
+@@ -5505,6 +5517,7 @@
+ 
+       assert_true(command_buffers_submitted_.empty());
+       for (const CommandBuffer& command_buffer : command_buffers_writable_) {
++        harbour_gpu::probe.release(vulkan_device, command_buffer.buffer);
+         dfn.vkDestroyCommandPool(device, command_buffer.pool, nullptr);
+       }
+       command_buffers_writable_.clear();
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -2280,12 +2280,24 @@
+   present_info.pSwapchains = &paint_context_.swapchain;
+   present_info.pImageIndices = &swapchain_image_index;
+   present_info.pResults = nullptr;
++  const auto present_begin = std::chrono::steady_clock::now();
++  const auto guest_at_present = guest_frame_count();
+   VkResult present_result;
+   {
+     const VulkanDevice::Queue::Acquisition queue_acquisition =
+         vulkan_device_->AcquireQueue(paint_context_.present_queue_family, 0);
+     present_result = dfn.vkQueuePresentKHR(queue_acquisition.queue(), &present_info);
+   }
++  const auto present_end = std::chrono::steady_clock::now();
++  static std::atomic<uint64_t> present_count{0};
++  __android_log_print(ANDROID_LOG_ERROR, "HarbourPresent",
++      "present=%llu end=%lld guest=%llu result=%d us=%lld",
++      static_cast<unsigned long long>(++present_count),
++      static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(
++          present_end.time_since_epoch()).count()),
++      static_cast<unsigned long long>(guest_at_present), int(present_result),
++      static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(
++          present_end - present_begin).count()));
+   switch (present_result) {
+     case VK_SUCCESS:
+       return PaintResult::kPresented;
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -3122,4 +3122,5 @@
+ 
+   current_render_pass_ = use_dynamic_rendering ? VK_NULL_HANDLE : render_pass;
++  harbour_gpu::probe.work.enter(framebuffer, render_pass);
+   current_framebuffer_ = framebuffer;
+ 
+@@ -3196,4 +3197,5 @@
+ 
+   current_render_pass_ = use_dynamic_rendering ? VK_NULL_HANDLE : render_pass;
++  harbour_gpu::probe.work.enter(framebuffer, render_pass);
+   current_framebuffer_ = framebuffer;
+ 
+--- a/src/graphics/vulkan/shared_memory.cpp
++++ b/src/graphics/vulkan/shared_memory.cpp
+@@ -14,4 +14,5 @@
+ #include <utility>
+ #include <vector>
++#include "../harbour_gpu.h"
+ 
+ #include <rex/assert.h>
+@@ -274,4 +275,6 @@
+     return true;
+   }
++  auto& work = harbour_gpu::probe.work;
++  unsigned before = work.passes;
+   // upload_page_ranges are sorted, use them to determine the range for the
+   // ordering barrier.
+@@ -282,4 +285,8 @@
+                          << page_size_log2()));
+   command_processor_.SubmitBarriers(true);
++  uint64_t bytes = 0;
++  for (const auto& range : upload_page_ranges)
++    bytes += uint64_t(range.second) << page_size_log2();
++  work.upload(bytes, before);
+   DeferredCommandBuffer& command_buffer = command_processor_.deferred_command_buffer();
+   uint64_t submission_current = command_processor_.GetCurrentSubmission();

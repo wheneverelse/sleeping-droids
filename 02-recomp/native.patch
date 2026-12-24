@@ -1,0 +1,21 @@
+diff --git a/android/app/src/main/cpp/android_main.cpp b/android/app/src/main/cpp/android_main.cpp
+index 15a75ee..dc5daba 100644
+--- a/android/app/src/main/cpp/android_main.cpp
++++ b/android/app/src/main/cpp/android_main.cpp
+@@ -526,7 +526,6 @@ int RunAndroidApp() {
+   // user has seen it (or chose to play again) -- start clean.
+   std::filesystem::remove(log_dir + "/crash.txt", ec);
+   InstallCrashReporter(log_dir);
+-  prof::Start(log_dir);
+ 
+   rex::SetAndroidApplicationContext(java_vm, SDL_GetAndroidActivity(), lib_dir.c_str());
+   rex::thread::AndroidInitialize();
+@@ -572,6 +571,8 @@ int RunAndroidApp() {
+     args.emplace_back(std::move(a));
+   }
+ 
++  prof::Start(log_dir);
++
+   std::vector<char*> argv_ptrs;
+   argv_ptrs.reserve(args.size());
+   for (auto& arg : args) argv_ptrs.push_back(arg.data());

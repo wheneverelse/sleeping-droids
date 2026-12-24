@@ -1,0 +1,21 @@
+--- a/src/graphics/vulkan/shader.cpp
++++ b/src/graphics/vulkan/shader.cpp
+@@ -10,6 +10,10 @@
+  */
+ 
+ #include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <android/log.h>
++#include "../harbour_shader.h"
+ 
+ #include <rex/assert.h>
+ #include <rex/graphics/vulkan/shader.h>
+@@ -42,6 +46,7 @@
+   shader_module_create_info.flags = 0;
+   shader_module_create_info.codeSize = translated_binary().size();
+   shader_module_create_info.pCode = reinterpret_cast<const uint32_t*>(translated_binary().data());
++  harbour_shader::inspect(shader().ucode_data_hash(), modification(), shader_module_create_info);
+   if (vulkan_device->functions().vkCreateShaderModule(vulkan_device->device(),
+                                                       &shader_module_create_info, nullptr,
+                                                       &shader_module_) != VK_SUCCESS) {

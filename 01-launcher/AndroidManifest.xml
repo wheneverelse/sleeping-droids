@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- The Xenos GPU backend needs a full Vulkan 1.1 implementation. -->
+    <uses-feature
+        android:name="android.hardware.vulkan.version"
+        android:version="0x00401000"
+        android:required="true" />
+
+    <!-- Android 12+: declare game mode support so performance mode is offered. -->
+    <application android:enableOnBackInvokedCallback="false"
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/droids"
+        android:roundIcon="@mipmap/droids"
+        android:label="@string/project_name"
+        android:largeHeap="true"
+        android:appCategory="game"
+        android:isGame="true"
+        android:requestLegacyExternalStorage="false"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:name=".RuntimeOptionsActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" android:screenOrientation="sensorLandscape" />
+
+        <activity
+            android:name=".SetupActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".MainActivity" android:process=":game"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape" />
+    </application>
+
+</manifest>

@@ -1,0 +1,21 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -527,6 +527,9 @@
+   auto global_lock = global_critical_region_.Acquire();
+ 
+   if (!exact_range) {
++    // Limit speculative expansion only. Keep the existing GPU-write clamps.
++    const uint32_t minimum = page_first & ~uint32_t(15);
++    const uint32_t maximum = page_last | uint32_t(15);
+     // Check if a somewhat wider range (up to 256 KB with 4 KB pages) can be
+     // invalidated - if no GPU-written data nearby that was not intended to be
+     // invalidated since it's not in sync with CPU memory and can't be
+@@ -546,6 +549,8 @@
+       page_last =
+           (page_last & ~uint32_t(63)) + (std::max(rex::tzcnt(gpu_written_end), uint8_t(1)) - 1);
+     }
++    page_first = std::max(page_first, minimum);
++    page_last = std::min(page_last, maximum);
+   }
+ 
+   for (uint32_t i = block_first; i <= block_last; ++i) {

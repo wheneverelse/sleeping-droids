@@ -1,0 +1,21 @@
+--- a/src/ui/vulkan/vulkan_device.cpp
++++ b/src/ui/vulkan/vulkan_device.cpp
+@@ -10,6 +10,7 @@
+  */
+ 
+ #include <algorithm>
++#include <android/log.h>
+ #include <cstring>
+ #include <string>
+ #include <unordered_map>
+@@ -517,6 +518,10 @@
+   // features are enabled.
+ 
+   device->properties_.apiVersion = properties.apiVersion;
++  __android_log_print(ANDROID_LOG_ERROR, "HarbourDriver",
++      "device=%s version=%x driver=%s info=%s", properties.deviceName, properties.driverVersion,
++      ext_1_2_KHR_driver_properties ? properties_1_2_KHR_driver_properties.driverName : "unknown",
++      ext_1_2_KHR_driver_properties ? properties_1_2_KHR_driver_properties.driverInfo : "unknown");
+   device->properties_.driverVersion = properties.driverVersion;
+   device->properties_.vendorID = properties.vendorID;
+   device->properties_.deviceID = properties.deviceID;

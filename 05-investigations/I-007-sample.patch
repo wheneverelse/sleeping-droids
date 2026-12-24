@@ -1,0 +1,27 @@
+--- a/android/app/src/main/cpp/android_main.cpp
++++ b/android/app/src/main/cpp/android_main.cpp
+@@ -423,8 +423,9 @@
+ }
+ 
+ void Start(const std::string& log_dir) {
+-  if (const char* e = std::getenv("REX_PROFILE"); e && e[0] == '0') return;
+-  g_path = log_dir + "/profile.txt";
++  // Focus the existing sampler on the two hottest host threads. Keep
++  // profiler load separate from all frame comparisons.
++  g_path = log_dir + "/I007-profile.txt";
+   struct sigaction sa{};
+   sa.sa_sigaction = OnSigprof;
+   sa.sa_flags = SA_SIGINFO | SA_RESTART;
+@@ -446,7 +447,11 @@
+         std::error_code ec;
+         for (auto& e : std::filesystem::directory_iterator("/proc/self/task", ec)) {
+           int tid = std::atoi(e.path().filename().c_str());
+-          if (tid > 0 && tid != self) tids.push_back(tid);
++          if (tid <= 0 || tid == self) continue;
++          std::ifstream comm(e.path() / "comm");
++          std::string name;
++          std::getline(comm, name);
++          if (name == "SDLThread" || name.rfind("GPU Commands", 0) == 0) tids.push_back(tid);
+         }
+       }
+       for (int tid : tids) {

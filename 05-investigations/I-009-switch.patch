@@ -1,0 +1,21 @@
+--- a/src/core/memory_posix.cpp
++++ b/src/core/memory_posix.cpp
+@@ -12,6 +12,7 @@
+ #include <algorithm>
+ #include <cerrno>
+ #include <charconv>
++#include <sys/system_properties.h>
+ #include <cstddef>
+ #include <cstdio>
+ #include <cstring>
+@@ -277,7 +278,9 @@
+   const uintptr_t addr = reinterpret_cast<uintptr_t>(address);
+   std::lock_guard<std::mutex> lock(g_linux_maps_cache.mutex);
+   if (!g_linux_maps_cache.valid) {
+-    if (FindGuestMapping(addr, out_entry)) return true;
++    char mode[PROP_VALUE_MAX] = {};
++    bool legacy = __system_property_get("debug.harbour.trace", mode) == 1 && mode[0] == '1';
++    if (!legacy && FindGuestMapping(addr, out_entry)) return true;
+     g_linux_maps_cache.entries.clear();
+     std::ifstream maps("/proc/self/maps");
+     if (!maps.is_open()) {

@@ -1,0 +1,22 @@
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -9,6 +9,7 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <sys/system_properties.h>
+ #include <algorithm>
+ #include <cstring>
+ #include <utility>
+@@ -244,6 +245,11 @@
+     return false;
+   }
+   mmio_handler_->SetWriteWatchCheck([](void* context, uint32_t address) {
++    // Paired diagnostic only. A value of 1 selects the original OS recheck.
++    char mode[PROP_VALUE_MAX] = {};
++    if (__system_property_get("debug.harbour.trace", mode) == 1 && mode[0] == '1') {
++      return false;
++    }
+     auto* heap = static_cast<Memory*>(context)->LookupHeap(address);
+     return heap && heap->heap_type() == memory::HeapType::kGuestPhysical &&
+            static_cast<const PhysicalHeap*>(heap)->IsWriteWatched(address);

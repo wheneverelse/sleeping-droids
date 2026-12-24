@@ -1,0 +1,64 @@
+--- a/src/core/memory_posix.cpp
++++ b/src/core/memory_posix.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <cerrno>
++#include <charconv>
+ #include <cstddef>
+ #include <cstdio>
+ #include <cstring>
+@@ -230,10 +231,53 @@
+ 
+ static LinuxMapsCache g_linux_maps_cache;
+ 
++// The Android guest arena is near the start of the address space.
++// Read only through the requested VMA, without building a sorted snapshot
++// for every racing write fault. The slow path handles misses unchanged.
++static bool FindGuestMapping(uintptr_t address, LinuxMapEntry& out) {
++  int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
++  if (fd < 0) return false;
++  char chunk[4096];
++  char prefix[48];
++  size_t used = 0;
++  bool found = false;
++  ssize_t size;
++  while (!found && (size = read(fd, chunk, sizeof(chunk))) > 0) {
++    const char* p = chunk;
++    const char* end = chunk + size;
++    while (p < end) {
++      auto newline = static_cast<const char*>(std::memchr(p, '\n', end - p));
++      auto line_end = newline ? newline : end;
++      size_t copy = std::min(size_t(line_end - p), sizeof(prefix) - used);
++      std::memcpy(prefix + used, p, copy);
++      used += copy;
++      if (!newline) break;
++      p = newline + 1;
++      const char* limit = prefix + used;
++      used = 0;
++      uintptr_t first, last;
++      auto a = std::from_chars(prefix, limit, first, 16);
++      if (a.ec != std::errc{} || a.ptr == limit || *a.ptr != '-' || first > address) continue;
++      auto b = std::from_chars(a.ptr + 1, limit, last, 16);
++      if (b.ec != std::errc{} || address >= last || limit - b.ptr < 6 ||
++          b.ptr[0] != ' ' || b.ptr[5] != ' ') continue;
++      out.start = first;
++      out.end = last;
++      std::memcpy(out.perms, b.ptr + 1, 4);
++      out.perms[4] = 0;
++      found = true;
++      break;
++    }
++  }
++  close(fd);
++  return found;
++}
++
+ static bool FindEntryForAddressCached(void* address, LinuxMapEntry& out_entry) {
+   const uintptr_t addr = reinterpret_cast<uintptr_t>(address);
+   std::lock_guard<std::mutex> lock(g_linux_maps_cache.mutex);
+   if (!g_linux_maps_cache.valid) {
++    if (FindGuestMapping(addr, out_entry)) return true;
+     g_linux_maps_cache.entries.clear();
+     std::ifstream maps("/proc/self/maps");
+     if (!maps.is_open()) {

@@ -1,0 +1,97 @@
+diff --git a/src/ui/imgui_drawer.cpp b/src/ui/imgui_drawer.cpp
+index f270f3c..94653ce 100644
+--- a/src/ui/imgui_drawer.cpp
++++ b/src/ui/imgui_drawer.cpp
+@@ -439,7 +439,9 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
+   if (!dialogs_.empty()) {
+     // Repaint (and handle input) continuously if still active. In detached mode
+     // there is no presenter; the app drives repaint via its own present loop.
+-    if (presenter_) {
++    // An idle achievement dialog has no geometry. Repainting it continuously
++    // duplicates the previous guest image and competes with the GPU worker.
++    if (presenter_ && draw_data && draw_data->TotalVtxCount > 0) {
+       presenter_->RequestUIPaintFromUIThread();
+     }
+   }
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+index 23645ef..a5002bc 100644
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -11,6 +11,16 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <chrono>
++#include <cstdlib>
++#include <thread>
++#include <android/log.h>
++#include <jni.h>
++static std::atomic<jlong> harbour_frames{0};
++extern "C" JNIEXPORT jlong JNICALL
++Java_com_rexauto_port_MainActivity_guestFrames(JNIEnv*, jclass) {
++  return harbour_frames.load(std::memory_order_relaxed);
++}
+ #include <cstddef>
+ #include <cstdint>
+ #include <cmath>
+@@ -1567,6 +1577,40 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+   // vkResetCommandPool resets from both initial and recording states, still
+   // safe to return early from this function in case of an error.
+ 
++#if REX_PLATFORM_ANDROID
++  harbour_frames.store(guest_frame_count(), std::memory_order_relaxed);
++  // Compare guest outputs with swapchain presents without polling threads.
++  using FrameClock = std::chrono::steady_clock;
++  static auto sampled_at = FrameClock::now();
++  static uint64_t last_count = 0;
++  auto sample_time = FrameClock::now();
++  double seconds = std::chrono::duration<double>(sample_time - sampled_at).count();
++  if (seconds >= 5.0) {
++    const auto count = guest_frame_count();
++    __android_log_print(ANDROID_LOG_INFO, "HarbourFrames", "%.2f guest fps over %.2f s",
++                        (count - last_count) / seconds, seconds);
++    last_count = count;
++    sampled_at = sample_time;
++  }
++  // Pace swapchain submissions independently of the emulated vblank clock.
++  // Use absolute deadlines so wake-up jitter doesn't accumulate across frames.
++  static const int cap = [] {
++    const char* value = std::getenv("HARBOUR_PRESENT_HZ");
++    return value ? std::atoi(value) : 60;
++  }();
++  if (cap >= 15 && cap <= 120) {
++    using Clock = std::chrono::steady_clock;
++    static const auto period = std::chrono::nanoseconds(1000000000LL / cap);
++    static Clock::time_point deadline{};
++    auto now = Clock::now();
++    if (now < deadline) {
++      std::this_thread::sleep_until(deadline);
++      now = Clock::now();
++    }
++    if (now - deadline > period / 2) deadline = now;
++    deadline += period;
++  }
++#endif
+   VkSemaphore acquire_semaphore = paint_submission.acquire_semaphore();
+   uint32_t swapchain_image_index;
+   VkResult acquire_result =
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -411,13 +415,9 @@ class PosixConditionBase {
+         return std::make_pair<WaitResult, size_t>(WaitResult::kTimeout, 0);
+       }
+ 
+-      if (timeout == std::chrono::milliseconds::max()) {
+-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+-      } else {
+-        auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - now);
+-        auto sleep_time = std::min(remaining, std::chrono::milliseconds(1));
+-        std::this_thread::sleep_for(sleep_time);
+-      }
++      // Truncating the remaining wait to milliseconds turns every
++      // sub-millisecond tail into a tight allocation and mutex polling loop.
++      std::this_thread::sleep_until(std::min(end_time, now + std::chrono::milliseconds(1)));
+     }
+   }
+ 

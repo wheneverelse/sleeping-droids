@@ -1,0 +1,49 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -6574,6 +6574,22 @@
+       }
+       buffer_info.range = VkDeviceSize(kFetchConstantsSize);
+       std::memcpy(mapping, &regs[XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0], kFetchConstantsSize);
++      // Harbour's light buffer is fetched as unsigned integer RGBA16.
++      // Undo the UNORM view's normalization in the uploaded constants only.
++      // Keep guest registers, vertex fetches and fractional textures intact.
++      for (uint32_t slot = 0; slot < xenos::kTextureFetchConstantCount; ++slot) {
++        auto fetch = regs.GetTextureFetch(slot);
++        if (fetch.type == xenos::FetchConstantType::kTexture &&
++            fetch.format == xenos::TextureFormat::k_16_16_16_16 &&
++            fetch.num_format && fetch.exp_adjust == -11 &&
++            fetch.sign_x == xenos::TextureSign::kUnsigned &&
++            fetch.sign_y == xenos::TextureSign::kUnsigned &&
++            fetch.sign_z == xenos::TextureSign::kUnsigned &&
++            fetch.sign_w == xenos::TextureSign::kUnsigned) {
++          fetch.exp_adjust += 16;
++          std::memcpy(mapping + slot * sizeof(fetch), &fetch, sizeof(fetch));
++        }
++      }
+       current_constant_buffers_up_to_date_ |= UINT32_C(1)
+                                               << SpirvShaderTranslator::kConstantBufferFetch;
+     }
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -1138,6 +1138,21 @@
+                                  draw_resolution_scale_y(), IsFixedRG16TruncatedToMinus1To1(),
+                                  IsFixedRGBA16TruncatedToMinus1To1(), resolve_info)) {
+     return false;
++  }
++
++  // The full resolve shader packs RGBA16 as UNORM even for integer
++  // destinations. Scale the lighting resolve by 2^-16 before packing.
++  // The matching texture fetch restores the scale. The 65535 vs 65536
++  // difference costs at most one integer step over the 7e3 RGB range.
++  auto& dest = resolve_info.copy_dest_info;
++  if (resolve_info.copy_dest_extent_length &&
++      resolve_info.rb_copy_control.copy_src_select < 4 &&
++      resolve_info.color_edram_info.format ==
++          uint32_t(xenos::ColorRenderTargetFormat::k_2_10_10_10_FLOAT) &&
++      dest.copy_dest_format == xenos::ColorFormat::k_16_16_16_16 &&
++      dest.copy_dest_number == xenos::SurfaceNumberFormat::kUnsignedInteger &&
++      dest.copy_dest_exp_bias == 11) {
++    dest.copy_dest_exp_bias -= 16;
+   }
+ 
+   // Nothing to copy/clear.

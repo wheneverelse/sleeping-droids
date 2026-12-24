@@ -1,0 +1,62 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -10,6 +10,22 @@
+  */
+ 
+ #include "harbour_cost.h"
++
++// Protected by the same global critical region as the valid-page masks.
++namespace {
++unsigned width_mask = 63;
++unsigned faults = 0, touched = 0, invalidated = 0, staged = 0;
++
++void StartWidthSample() {
++  __android_log_print(ANDROID_LOG_ERROR, "HarbourWidth",
++                      "end=%lld width=%u faults=%u touched=%u cleared=%u staged=%u",
++                      harbour::now(), width_mask + 1, faults, touched, invalidated, staged);
++  char value[PROP_VALUE_MAX] = {};
++  __system_property_get("debug.harbour.trace", value);
++  width_mask = value[0] == '1' ? 15 : value[0] == '2' ? 0 : 63;
++  faults = touched = invalidated = staged = 0;
++}
++}  // namespace
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -429,6 +445,7 @@
+     if (!page_count) {
+       return;
+     }
++    staged += page_count;
+     if (!upload_ranges_.empty()) {
+       std::pair<uint32_t, uint32_t>& last_upload_range = upload_ranges_.back();
+       if (last_upload_range.first + last_upload_range.second == page_start) {
+@@ -443,6 +460,7 @@
+       harbour::Timer lock_timer(harbour::frame.lock);
+       return global_critical_region_.Acquire();
+     }();
++    if (!harbour::frame.ranges.calls) StartWidthSample();
+     for (const std::pair<uint32_t, uint32_t>& range : merged_ranges) {
+       uint32_t page_first = range.first >> page_size_log2_;
+       uint32_t page_last = (range.first + range.second - 1) >> page_size_log2_;
+@@ -534,6 +552,10 @@
+   auto global_lock = global_critical_region_.Acquire();
+ 
+   if (!exact_range) {
++    const uint32_t minimum = page_first & ~width_mask;
++    const uint32_t maximum = page_last | width_mask;
++    ++faults;
++    touched += page_last - page_first + 1;
+     // Check if a somewhat wider range (up to 256 KB with 4 KB pages) can be
+     // invalidated - if no GPU-written data nearby that was not intended to be
+     // invalidated since it's not in sync with CPU memory and can't be
+@@ -553,6 +575,9 @@
+       page_last =
+           (page_last & ~uint32_t(63)) + (std::max(rex::tzcnt(gpu_written_end), uint8_t(1)) - 1);
+     }
++    page_first = std::max(page_first, minimum);
++    page_last = std::min(page_last, maximum);
++    invalidated += page_last - page_first + 1;
+   }
+ 
+   for (uint32_t i = block_first; i <= block_last; ++i) {

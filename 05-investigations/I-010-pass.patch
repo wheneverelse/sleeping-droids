@@ -1,0 +1,14 @@
+--- a/android/app/src/main/cpp/android_main.cpp
++++ b/android/app/src/main/cpp/android_main.cpp
+@@ -121,6 +121,11 @@
+     const auto eq = line.find('=');
+     if (eq == std::string::npos || eq == 0) continue;
+     launch_keys.push_back(line.substr(0, eq));
++    // Isolated pass30 diagnostic. Keep device preferences and the file intact.
++    if (line.substr(0, eq) == "vulkan_dynamic_rendering") {
++      out.emplace_back("--vulkan_dynamic_rendering=false");
++      continue;
++    }
+     if (line.rfind("env.", 0) == 0) {
+       // env.NAME=value -> setenv(NAME, value); consumed by getenv() readers
+       // such as the tolerant dispatcher (REX_HEAL_DISCOVER).

@@ -1,0 +1,22 @@
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -29,4 +29,10 @@
+ #include <utility>
+ #include <vector>
++
++static std::atomic<jlong> harbour_presents{0};
++extern "C" JNIEXPORT jlong JNICALL
++Java_com_rexauto_port_MainActivity_presentFrames(JNIEnv*, jclass) {
++  return harbour_presents.load(std::memory_order_relaxed);
++}
+ 
+ #include <rex/assert.h>
+@@ -2289,6 +2295,8 @@
+   switch (present_result) {
+     case VK_SUCCESS:
++      harbour_presents.fetch_add(1, std::memory_order_relaxed);
+       return PaintResult::kPresented;
+     case VK_SUBOPTIMAL_KHR:
++      harbour_presents.fetch_add(1, std::memory_order_relaxed);
+       return PaintResult::kPresentedSuboptimal;
+     case VK_ERROR_DEVICE_LOST:

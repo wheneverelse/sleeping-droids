@@ -1,0 +1,17 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5152,6 +5152,14 @@
+   // is still available, and whether the await was successful.
+   uint64_t await_submission =
+       is_opening_frame ? closed_frame_submissions_[frame_current_ % kMaxFramesInFlight] : 0;
++  // Keep the full resource ring, but let at most two guest frames overlap.
++  // Wait on a later existing fence without changing retirement or recycling.
++  constexpr uint64_t kGuestDepth = 2;
++  static_assert(kGuestDepth <= kMaxFramesInFlight);
++  if (is_opening_frame && frame_current_ > kGuestDepth) {
++    await_submission = std::max(await_submission,
++        closed_frame_submissions_[(frame_current_ - kGuestDepth) % kMaxFramesInFlight]);
++  }
+   CheckSubmissionFenceAndDeviceLoss(await_submission);
+   if (device_lost_ || submission_completed_ < await_submission) {
+     return false;

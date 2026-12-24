@@ -1,0 +1,41 @@
+--- a/src/ui/vulkan/vulkan_device.cpp
++++ b/src/ui/vulkan/vulkan_device.cpp
+@@ -21,6 +21,20 @@
+ #include <rex/platform.h>
+ #include <rex/string.h>
+ #include <rex/ui/vulkan/device.h>
++#include <jni.h>
++#include <mutex>
++#include <cstdio>
++#include <cstdlib>
++
++namespace {
++std::mutex harbour_driver_lock;
++char harbour_driver[768] = {};
++}
++extern "C" JNIEXPORT jstring JNICALL
++Java_com_rexauto_port_MainActivity_vulkanIdentity(JNIEnv* env, jclass) {
++  std::lock_guard<std::mutex> guard(harbour_driver_lock);
++  return harbour_driver[0] ? env->NewStringUTF(harbour_driver) : nullptr;
++}
+ 
+ REXCVAR_DEFINE_BOOL(vulkan_require_fragment_stores_and_atomics, true, "UI/Vulkan",
+                     "Deprecated and ignored for parity; fragmentStoresAndAtomics is always "
+@@ -848,6 +862,17 @@
+     }
+   }
+ 
++  {
++    std::lock_guard<std::mutex> guard(harbour_driver_lock);
++    std::snprintf(harbour_driver, sizeof(harbour_driver), "%x|%s|%s|%s|%d",
++        properties.driverVersion, properties.deviceName,
++        ext_1_2_KHR_driver_properties ? properties_1_2_KHR_driver_properties.driverName : "",
++        ext_1_2_KHR_driver_properties ? properties_1_2_KHR_driver_properties.driverInfo : "",
++        std::getenv("REX_VULKAN_HANDLE") != nullptr);
++    for (char& ch : harbour_driver) {
++      if (ch && (ch < 32 || static_cast<unsigned char>(ch) > 126)) ch = ' ';
++    }
++  }
+   return device;
+ }
+ 

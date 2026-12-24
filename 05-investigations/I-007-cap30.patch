@@ -1,0 +1,15 @@
+--- a/android/app/src/main/cpp/android_main.cpp
++++ b/android/app/src/main/cpp/android_main.cpp
+@@ -123,6 +123,12 @@
+     if (line.rfind("env.", 0) == 0) {
+       // env.NAME=value -> setenv(NAME, value); consumed by getenv() readers
+       // such as the tolerant dispatcher (REX_HEAL_DISCOVER).
++      // Diagnostic process only. Leave the launch preferences unchanged.
++      if (line.substr(0, eq) == "env.HARBOUR_PRESENT_HZ") {
++        setenv("HARBOUR_PRESENT_HZ", "30", 1);
++        __android_log_print(ANDROID_LOG_ERROR, "HarbourProbe", "cap=%s", getenv("HARBOUR_PRESENT_HZ"));
++        continue;
++      }
+       setenv(line.substr(4, eq - 4).c_str(), line.substr(eq + 1).c_str(), 1);
+       continue;
+     }

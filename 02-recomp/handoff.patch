@@ -1,0 +1,50 @@
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -20,4 +20,5 @@
+ #include <rex/platform.h>
+ #include <rex/ui/presenter.h>
++#include "harbour_handoff.h"
+ #include <rex/ui/window.h>
+ 
+@@ -593,4 +594,6 @@
+   // memory_order_acq_rel to acquire the new writable image and to release the
+   // current one (to let the consumers take it, from ready to acquired).
++  harbour_handoff::published[guest_output_mailbox_writable_].store(
++      harbour_handoff::now_us(), std::memory_order_relaxed);
+   while (!guest_output_mailbox_acquired_and_ready_.compare_exchange_weak(
+       last_acquired_and_ready,
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -29,4 +29,10 @@
+ #include <utility>
+ #include <vector>
++#include "../harbour_handoff.h"
++
++extern "C" JNIEXPORT jlong JNICALL
++Java_com_rexauto_port_MainActivity_takeHandoffUs(JNIEnv*, jclass) {
++  return harbour_handoff::take_mean_us();
++}
+ 
+ static std::atomic<jlong> harbour_presents{0};
+@@ -1679,4 +1685,5 @@
+   bool swapchain_image_pass_begun = false;
+ 
++  int64_t harbour_start = 0;
+   GuestOutputProperties guest_output_properties;
+   GuestOutputPaintConfig guest_output_paint_config;
+@@ -1688,4 +1695,5 @@
+     if (guest_output_mailbox_index != UINT32_MAX) {
+       assert_true(guest_output_images_[guest_output_mailbox_index].ever_successfully_refreshed);
++      harbour_start = harbour_handoff::claim(guest_output_mailbox_index);
+       guest_output_image = guest_output_images_[guest_output_mailbox_index].image;
+     }
+@@ -2295,7 +2303,9 @@
+   switch (present_result) {
+     case VK_SUCCESS:
++      harbour_handoff::finish(harbour_start, harbour_handoff::now_us());
+       harbour_presents.fetch_add(1, std::memory_order_relaxed);
+       return PaintResult::kPresented;
+     case VK_SUBOPTIMAL_KHR:
++      harbour_handoff::finish(harbour_start, harbour_handoff::now_us());
+       harbour_presents.fetch_add(1, std::memory_order_relaxed);
+       return PaintResult::kPresentedSuboptimal;
