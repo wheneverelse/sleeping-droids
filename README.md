@@ -10,11 +10,21 @@ An unofficial, experimental Android port of the Xbox 360 release of *Sleeping Do
 
 The first test device is the **Odin 3 Portal, 16 GB**. The launcher supports ARM64 Android 9 or later and requires Vulkan 1.1. Compatibility on other devices is unverified. Expect frame drops, high GPU use and occasional lighting and texture errors. A full playthrough has yet to be verified.
 
-This update enables [colour and depth optimisations](05-investigations/I-082.md) on Adreno 830 with the tested Turnip driver version (Gungnir 0.04 Alpha). Other configurations keep the standard paths. It keeps the 30 FPS default and your saved cap. Install over 0.0.1 to keep your files. The public app starts on the System driver. Existing driver selections carry over. No driver is bundled.
+Install over 0.0.1 to keep your settings. The default cap is **30 FPS**. New installations start on the System driver. The app remembers your selection. On Adreno 830 with the tested Turnip version (Gungnir 0.04 Alpha), it enables [faster colour and depth processing](05-investigations/I-082.md). [Drivers](#graphics-drivers) are installed separately.
 
-On the Odin 3 Portal, the same signed APK averaged **28.22 FPS with Gungnir** and **14.02 FPS with System** at the stationary Follow Naz dock. Gungnir averaged 20.61 FPS through the first 30 seconds including loading, then 29.94 FPS in a later cutscene sample. These figures compare two driver configurations on one device.
+## From 0.52 to 28.22 FPS at the dock
 
-See the [release tests](05-investigations/I-092.md) for performance at the Follow Naz dock, [driver comparisons](05-investigations/I-015.md) and [performance notes](knowledge/harbour-performance.md). The opening can still run below the cap.
+An early build took nearly two seconds to show each new frame at the Follow Naz dock. Tracking memory writes more efficiently brought it to **about 6 FPS**. The next breakthrough came from looking up only the memory region the game needed. The typical wait fell from **53 ms to 5 ms**, so the GPU spent less time waiting for work.
+
+| Odin 3 Portal · stationary dock | FPS | GPU busy | Game CPU |
+| --- | ---: | ---: | ---: |
+| [First measured baseline](05-investigations/I-007.md) | 0.52 | N/A | N/A |
+| [Memory tracking and idle CPU fixes](05-investigations/I-007.md) | 5.88 | 34.9% | 20.4% |
+| [Targeted memory lookup](05-investigations/I-009.md) | 13.81 | 75.8% | 28.4% |
+| [0.0.2 · System driver](05-investigations/I-092.md) | 14.02 | 75.0% | 27.4% |
+| [0.0.2 · Gungnir 0.04 Alpha](05-investigations/I-092.md) | **28.22** | 79.3% | 29.7% |
+
+These are separate runs. GPU busy is sampled and game CPU is averaged across eight cores. The last two rows use the same APK with different drivers and rendering paths. With Gungnir, the [opening averaged 20.61 FPS and a later cutscene 29.94 FPS](05-investigations/I-092.md). Smoother frame delivery and lower GPU load are still in progress.
 
 ## Install and set up
 
