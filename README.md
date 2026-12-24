@@ -4,13 +4,17 @@
 
 An unofficial, experimental Android port of the Xbox 360 release of *Sleeping Dogs*. It uses static recompilation and Vulkan. Bring your own game files.
 
-**[Download the Android APK](https://github.com/wheneverelse/sleeping-droids/releases/download/v0.0.1/SleepingDroids-0.0.1-1-arm64-v8a.apk)** · [Latest release](https://github.com/wheneverelse/sleeping-droids/releases/latest) · [Progress](05-investigations/progress.md) · [Known issues](04-issues/CONTEXT.md)
+**[Download the Android APK](https://github.com/wheneverelse/sleeping-droids/releases/download/v0.0.2/SleepingDroids-0.0.2-2-arm64-v8a.apk)** · [Latest release](https://github.com/wheneverelse/sleeping-droids/releases/latest) · [Progress](05-investigations/progress.md) · [Known issues](04-issues/CONTEXT.md)
 
-## First release · 0.0.1 (build 1)
+## Android · 0.0.2 (build 2)
 
 The first test device is the **Odin 3 Portal, 16 GB**. The launcher supports ARM64 Android 9 or later and requires Vulkan 1.1. Compatibility on other devices is unverified. Expect frame drops, high GPU use and occasional lighting and texture errors. A full playthrough has yet to be verified.
 
-Gameplay has reached the Follow Naz dock. A [30 FPS diagnostic run](05-investigations/I-023.md) there averaged about 29 FPS with roughly 81% GPU busy. This was a stationary test with experimental settings. See [driver comparisons](05-investigations/I-015.md), [shader experiments](05-investigations/I-024.md) and the [performance notes](knowledge/harbour-performance.md) for what helped and what remains open.
+This update enables [colour and depth optimisations](05-investigations/I-082.md) on Adreno 830 with the tested Turnip driver version (Gungnir 0.04 Alpha). Other configurations keep the standard paths. It keeps the 30 FPS default and your saved cap. Install over 0.0.1 to keep your files. The public app starts on the System driver. Existing driver selections carry over. No driver is bundled.
+
+On the Odin 3 Portal, the same signed APK averaged **28.22 FPS with Gungnir** and **14.02 FPS with System** at the stationary Follow Naz dock. Gungnir averaged 20.61 FPS through the first 30 seconds including loading, then 29.94 FPS in a later cutscene sample. These figures compare two driver configurations on one device.
+
+See the [release tests](05-investigations/I-092.md) for performance at the Follow Naz dock, [driver comparisons](05-investigations/I-015.md) and [performance notes](knowledge/harbour-performance.md). The opening can still run below the cap.
 
 ## Install and set up
 
@@ -54,7 +58,7 @@ On Apple Silicon use Android Studio with its bundled JBR, Android SDK 35, NDK 28
 Run from the workspace root.
 
 ```sh
-bash build.sh
+HARBOUR_BENCH=publicplay bash build.sh
 adb install -r .local/host/android/app/build/outputs/apk/release/app-release.apk
 ```
 

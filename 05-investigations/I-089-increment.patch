@@ -1,0 +1,20 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5300,7 +5300,16 @@
+     profile.zon = true;
+     profile.depth8_plan = 3;
+     profile.depth8_on = true;
+-    profile.vector_mode = 3;
++    // I-089. Keep the other vector store enabled in both arms.
++    static const unsigned baseline = [] {
++      char value[PROP_VALUE_MAX]{};
++      if (__system_property_get("debug.harbour.vector", value) == 1) {
++        if (value[0] == '4') return 1u;
++        if (value[0] == '5') return 2u;
++      }
++      return 3u;
++    }();
++    profile.vector_mode = (frame_current_ / 31) % 2 ? 3u : baseline;
+     profile.private_indices = false;
+     frame_open_ = true;
+     frame_used_async_placeholder_pipeline_ = false;

@@ -1,0 +1,20 @@
+--- a/src/graphics/vulkan/deferred_command_buffer.cpp
++++ b/src/graphics/vulkan/deferred_command_buffer.cpp
+@@ -136,4 +136,5 @@
+ 
+       case Command::kVkClearColorImage: {
++        if (sample && sample->gap) ++sample->gap->clears;
+         auto& args = *reinterpret_cast<const ArgsVkClearColorImage*>(stream);
+         dfn.vkCmdClearColorImage(
+@@ -154,4 +155,5 @@
+ 
+       case Command::kVkCopyBufferToImage: {
++        if (sample && sample->gap) ++sample->gap->images;
+         auto& args = *reinterpret_cast<const ArgsVkCopyBufferToImage*>(stream);
+         dfn.vkCmdCopyBufferToImage(
+@@ -244,4 +246,5 @@
+ 
+       case Command::kVkPipelineBarrier: {
++        if (sample && sample->gap) ++sample->gap->barriers;
+         auto& args = *reinterpret_cast<const ArgsVkPipelineBarrier*>(stream);
+         size_t barrier_offset_bytes = sizeof(ArgsVkPipelineBarrier);

@@ -1,8 +1,14 @@
 # Native runtime and code generation
 
+## Public build
+
+Use `HARBOUR_BENCH=publicplay bash build.sh` to test the release renderer locally. This applies the [fixed profile](../05-investigations/I-082-fixed.patch) and [gates it by Vulkan device and driver](public-play.patch). Only Turnip version 0x06863063 on Adreno 830 qualifies. Other drivers use the standard paths. GPU timing queries are removed. The route injector is skipped. Plain `bash build.sh` remains the baseline. See [release checks](../05-investigations/I-092.md).
+
 ## Inputs and process
 
 [Build](../build.sh) checks the private retail XEX under .local/game, runs ReXGlue 0.10.0 with [the manifest](harbour_manifest.toml) and [function boundaries](retail.toml), and integrates [native hooks](src/main.cpp) into the Android host. The [native host patch](native.patch) and [SDK patch](pacing.patch) apply to separate repositories. The latter also exposes the guest frame counter via JNI. Edit source patches here. Local clones are build inputs and caches.
+
+The [streaming refresh patch](texture-watch.patch) preserves live memory watches during forced 8-bit texture reloads. See [texture attribution and validation](../05-investigations/I-033.md). The optional texture30 probe is separate from the correction.
 
 ## Output and check
 
@@ -31,3 +37,29 @@ The staged APK must start the supported disc 76B40B17 version 0.0.0.10. Compare 
 [Driver lab](../05-investigations/I-015.md) uses driverpass30 for a private two-driver APK. A normal build removes the diagnostic patches and checks for stray payloads.
 
 The regular build now includes the pinned loader and its notices, with no bundled Vulkan replacement. [Driver inputs](../_tools/driver_inputs.sh) only extract the Gungnir payload for the private lab. The [managed APK check](../_tools/driver_check.py) expects the loader but rejects a bundled freedreno binary. Run a full native build before using launcher-only builds from an older checkout. The host reads gpu_driver/driver.txt before Vulkan initialization. [Driver readout](driver-readout.patch) publishes identity after successful device creation. The lab variant keeps its separate marker selection.
+
+For the current private 30 FPS memory comparison see [I-043](../05-investigations/I-043.md). Build with `HARBOUR_BENCH=rangeplay bash build.sh`. Single ranges are optimised by default in this build. Same-draw vertex batching is a separate diagnostic switch. A regular build reverses both paths.
+
+[Page deduplication](../05-investigations/I-044.md) uses `HARBOUR_BENCH=pageplay bash build.sh`. This adds modes 3 and 4 to the rangeplay comparison while retaining mode 1 by default.
+
+[Segment 8 pass breaks](../05-investigations/I-050.md) use the breaksplay build. Three separate opt-in diagnostics extend it. [aheadplay](../05-investigations/I-051.md) tests bounded vertex reads, [residentplay](../05-investigations/I-052.md) checks CPU page validity, and [retryplay](../05-investigations/I-053.md) measures bounded mutex retries. Clear the associated debug properties after each run. None changes launcher preferences.
+
+[loads8play](../05-investigations/I-054.md) tracks refresh causes. [depth8play](../05-investigations/I-055.md) adds an experimental direct depth conversion. Use the diagnostic APK only for comparisons because allocation flags may differ even with the property cleared.
+
+[zwriteplay](../05-investigations/I-056.md) tests direct D24S8 writes. [waitplay](../05-investigations/I-057.md) adds per-submission command thread wait counters and a scheduler sample. Clear both depth properties for baseline timing.
+
+[neighboursplay](../05-investigations/I-058.md) measures adjacent protections. [guardplay](../05-investigations/I-059.md) can start write notifications early within one guest page. The latter is disabled by default.
+
+[nineplay](../05-investigations/I-060.md) samples the ninth segment including the gap after the last render pass. Colour and depth experiments remain opt-in.
+
+[texcheckplay](../05-investigations/I-062.md) compares six-layer texture data on the staging path without changing the uploaded image.
+
+[edgesplay](../05-investigations/I-063.md) measures GPU time before and during passes in both large submissions.
+
+[hotindexplay](../05-investigations/I-064.md) restricts the private index experiment to two frequent pixel shader groups.
+
+[readyindexplay](../05-investigations/I-065.md) checks whether an open pass survives a draw using private indices and existing vertex bindings.
+
+[displayplay](../05-investigations/I-067.md) adds a guarded 1280x720 endian-zero image loader to the diagnostic runtime.
+
+[screenplay](../05-investigations/I-068.md) holds the direct display load fixed and alternates its producer.

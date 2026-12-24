@@ -1,0 +1,45 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -500,7 +500,23 @@
+   };
+   {
+     const auto waiting = harbour_gpu::Wall::now();
+-    auto global_lock = global_critical_region_.Acquire();
++    auto global_lock = global_critical_region_.AcquireDeferred();
++    if (harbour_gpu::probe.retry_mode) {
++      ++stats.probed;
++      if (!global_lock.try_lock()) {
++        ++stats.busy;
++        for (unsigned attempt = 0; attempt < 8; ++attempt) {
++          __asm__ volatile("yield" ::: "memory");
++          if (global_lock.try_lock()) break;
++        }
++        if (!global_lock.owns_lock()) {
++          ++stats.blocked;
++          global_lock.lock();
++        }
++      }
++    } else {
++      global_lock.lock();
++    }
+     stats.lock_wall += harbour_gpu::Wall::now() - waiting;
+     for (const std::pair<uint32_t, uint32_t>& range : merged_ranges) {
+       uint32_t page_first = range.first >> page_size_log2_;
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5311,6 +5311,15 @@
+     harbour_gpu::probe.rgba_mode = rgba_length == 1 && rgba_mode[0] == '1';
+     harbour_gpu::probe.private_indices =
+         __system_property_get("debug.harbour.index", value) == 1 && value[0] == '1';
++    char retry[PROP_VALUE_MAX]{};
++    auto& retry_probe = harbour_gpu::probe;
++    retry_probe.retry_plan = __system_property_get("debug.harbour.retry", retry) == 1 &&
++        retry[0] >= '1' && retry[0] <= '3' ? unsigned(retry[0]-'0') : 0;
++    const unsigned phase = unsigned(frame_current_ & 3);
++    const bool block = bool((frame_current_ / 20) & 1);
++    retry_probe.retry_mode = retry_probe.retry_plan == 1 ? (phase == 1 || phase == 2) :
++        retry_probe.retry_plan >= 2 && retry_probe.last_draws >= 3000 &&
++        block == (retry_probe.retry_plan == 2);
+     frame_used_async_placeholder_pipeline_ = false;
+ 
+     // Reset bindings that depend on transient data.

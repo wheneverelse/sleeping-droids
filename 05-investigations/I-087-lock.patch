@@ -1,0 +1,12 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -500,7 +500,8 @@
+   };
+   {
+     const auto waiting = harbour_gpu::Wall::now();
+-    auto global_lock = global_critical_region_.Acquire();
++    auto global_lock = global_critical_region_.AcquireDeferred();
++    harbour_wait::acquire(global_lock, harbour_wait::policy());
+     stats.lock_wall += harbour_gpu::Wall::now() - waiting;
+     for (const std::pair<uint32_t, uint32_t>& range : merged_ranges) {
+       uint32_t page_first = range.first >> page_size_log2_;

@@ -1,5 +1,7 @@
 # Harbour performance log for handover
 
+**24 December 2026.** See [0.0.2 release verification](I-092.md). For development start with the [installed build](I-082.md) and [movement response results](I-091.md). The Odin has odinresponse with the fixed odinplay defaults.
+
 24 December 2026, UTC. Odin 3 Portal, 16 GB. Current priority is smooth 30 FPS first. Defer comparisons with 60 until 30 passes. Preserve original saves, launch preferences, device mode and credentials. Do not commit or upload captures, logs, builds, keys or game data.
 
 | When | Observation and decision | Evidence for the next investigator |
@@ -90,3 +92,121 @@ The [integer lighting fix](I-008.md#integer-lighting-investigation-24-december) 
 08:32 UTC. [I-023](I-023.md) confirmed five optimized modules and no whole-frame gain. Return to measuring small upload interruptions by consumer.
 
 [I-024](I-024.md) tested texture sign specialization offline. Profile the two busiest candidate masks before attempting device variants.
+
+[I-024 device results](I-024.md) found one all-zero sign pattern for each shader across the opening and dock. The HUD now rounds all live FPS values to whole numbers. Quick controls showed 17 and the HUD showed 20 and 30 in the opening. Use raw presentation intervals for comparisons.
+
+09:03 UTC. [I-025](I-025.md) saved a median 0.350 ms in matched third submissions at 29.95 FPS in both windows. Thermal status 2 prevented the return control. Replicate in reverse order before shipping. [I-026](I-026.md) records the separate upload attribution question.
+
+09:08 UTC. [Guarded shader replication](I-025.md#reverse-order-replication-0908-utc) saved 0.356 ms in the third submission across 144 matched triples. GPU use averaged 83.29% on the specialized path versus 84.71% generic. All windows held about 29.95 FPS at the dock. Check movement, first-use costs and normal render settings before promotion.
+
+09:15 UTC. [Dynamic rendering and movement](I-027.md) reproduced the third submission gain at -0.415 ms. Four seconds of forward movement held 29.94 FPS. The mid-game switch created two pipelines in 35.175 ms combined. Test selection from first use with a matched generic route before promotion.
+
+09:25 UTC. [Startup and movement](I-028.md) found one pipeline per shader at launch. Driver calls took 34.695 ms specialized versus 59.798 ms generic. Both display intervals were about 200 ms. Route FPS was mixed. [Investigate pacing](I-029.md) before attributing the remaining long intervals to shader cost.
+
+09:31 UTC. [Pacing trial](I-029.md) found one long display interval without screenshots. The traced run had 54 with a lower GPU clock and slower buffer readiness. FrameTimeline lacked game SurfaceView tokens. Use untraced controls and clock-matched comparisons for [upload attribution](I-026.md).
+
+09:47 UTC. [Upload sources](I-026.md) matched all 1,854 submissions. Index uploads triggered 75.3% of interruptions. Zero repeat vertex uploads ended a live pass. Measure how often an index upload is the only upload in the draw before trying the existing frame index pool. The diagnostic averaged 29.01 FPS with a lower minimum GPU clock than the control. No speedup claimed.
+
+09:56 UTC. [Private index pool](I-030.md) reduced shared uploads but increased live pass interruptions. Stationary 29.94 FPS in all three windows. Median third submission change -0.128 ms across 241 draw-matched pairs. Leave the bypass disabled and deprioritize index-only changes. Keep the development APK installed between tests. Restore saves and preferences and stop the process immediately after capture.
+
+10:06 UTC. [Combined experiment](I-031.md) preserved both switches and tested all four modes in reverse order as well. Slot 3 improved 0.466 ms together vs off. Relative to shaders alone the extra 0.098 ms reduction coincided with +0.100 ms in slot 2. Prefer shader-only controls and investigate segment 9 between passes. One missing serial excluded two GPU frames. Display held 29.94 FPS.
+
+10:17 UTC. [Final dock capture](I-032.md) measured 4.235 ms in gaps in the last segment, 4.194 and 4.275 ms by half. Texture loads with image copies and EDRAM dumps with resolve copies account for 79% together. Next investigate the 2727-workgroup texture group. 29.94 FPS, no display gaps over 50 ms, game closed and data verified. Development APK retained with both flags off.
+
+10:34 UTC. [Texture attribution](I-033.md) found new resolve generations for the first three textures in all 52 samples across two runs. Preserved forced 8-bit refresh while fixing dropped memory watch handles. Retest held 29.94 FPS with GPU 83.04% and game CPU 31.07%. Clock variation prevents a speedup claim. [Offline loader trial](I-034.md) reduced each of two loaders from eight conditional branches to one. Validate byte equivalence and benchmark behind independent flags before enabling. The installed development build contains neither experimental loader. Game closed and data verified.
+
+10:43 UTC. [Loader comparison](I-034.md) passed all three synthetic byte checks, then held 29.94 FPS at 1100 MHz across nine Gungnir windows. Main submission changes vs generic were +0.074 ms for 64-bit, -0.004 for 32-bit and +0.059 for both. Keep loader bits off. Check direct storage-image feasibility for RGBA8 next. Thermal status ended at 1. Game stopped and data verified.
+
+10:55 UTC. [Direct RGBA8 writes](I-035.md) removed two of four copies in the targeted interval. Summed GPU time fell 0.564 ms across 213 matched pairs at 29.94 FPS. Both trials beat adjacent controls. Keep the switch private pending an ordinary allocation baseline and moving-route checks. Next candidate is the RGBA16 reload.
+
+11:03 UTC. [Combined direct writes](I-036.md) saved 0.779 ms across 222 matched pairs. Adding RGBA16 to RGBA8 saved 0.269 ms. Four image copies fell to one at the dock. Retain the private switch, check ordinary allocations on a moving route and investigate covering resolves before touching the small R8 video refresh.
+
+11:14 UTC. [Lighting ownership](I-037.md) found two full lighting resolves per dock frame, with prior write access on all 1,752 sampled sources. Preserve guest writes and test combining each dump with its resolve.
+
+11:26 UTC. [Fused lighting](I-038.md) matched the full synthetic guest buffer, saved 0.335 ms of summed GPU time across 209 stationary pairs, and held 29.94 FPS. The manual fusedplay build uses the saved launcher cap. Next check full-size RGBA8 fast resolves separately from depth.
+
+11:36 UTC. [Manual 60 check and full-size RGBA8](I-039.md) measured 29.93 displayed FPS at a requested 60. Restored 30. The two-write test ran at 26.18 FPS with shifting clocks. No reliable gain.
+
+11:44 UTC. [Sixteen RGBA8 writes](I-040.md) saved 0.471 ms across 210 matched pairs. All five windows held 29.93 to 29.94 FPS. Keep the shader optional for a moving route. Split the roughly 21 ms of command thread CPU outside replay and submit.
+
+11:57 UTC. [Draw sampling](I-041.md) found about 7.2 ms in primitive preparation and 7.5 ms in final draw work. The dock held 29.93 FPS. [An isolated Odin CPU trial](I-042.md) suggests roughly 0.47 ms could be saved by avoiding temporary allocation for single memory ranges. Validate in-game before adoption.
+
+12:10 UTC. [Single ranges](I-043.md) saved 0.309 ms median command CPU over 132 matched pairs. The repeat held 29.94 FPS. Keep the rangeplay default of 1. Vertex batching saved calls but increased bytes and did not improve command CPU. [Duplicate page reproduction](I-044.md) passed 20,002 host checks. Count duplicates on device before enabling any merge path.
+
+12:21 UTC. [Page deduplication and two-range storage](I-044.md) removed about 1.4 MiB per dock frame of duplicate traffic introduced by batching. Against the mode 1 default, mode 4 saved 0.576 to 0.860 ms of command CPU and 0.239 to 0.301 ms of summed GPU time depending on matching order in the repeat. Issue interval sign changed. Keep mode 4 experimental pending a moving route and I-040 interaction test.
+
+12:27 to 12:37 UTC. [Moving memory and RGBA8 trials](I-045.md) retained the 71% concentration in the third submission across complete captures and about 65% during movement. Combined mode saved 0.606 ms of GPU time on 44 second-leg pairs vs batching. No consistent display win. [Opening](I-046.md) sustained 20.50 to 21.09 FPS during a draw-heavy shot after a separate 2.9 s pause. Target the second issue interval and late graphics passes separately.
+
+12:43 UTC. [Opening request timings](I-047.md) show 5.3 times as many single requests and 5.9 times as many upload batches during the skyline. Split alias lock and protection costs next. Late segments retained 65.36% of third submission GPU time.
+
+12:51 to 12:55 UTC. [Physical mapping trial](I-048.md) shifted lock costs without improving matched frame intervals. Keep holdplay experimental. Segment 8 averaged 8.19 and 8.05 ms across the two captures.
+
+12:59 UTC. [Segment 8 breakdown](I-049.md) classified all 744 sampled pairs. Guest pixel-only passes accounted for an estimated 3.18 ms. Investigate pass breaks around the repeated 2400-element draw and other guest passes.
+
+13:04 to 13:10 UTC. [Render pass breaks](I-050.md) persisted under private indices. [Read-ahead](I-051.md) removed some passes but did not improve delivery. Keep both off.
+
+13:13 to 13:26 UTC. [Residency audit](I-052.md) excluded almost all hits after the cooldown. [Bounded retries](I-053.md) reduced initial lock acquisition by 0.53 and 0.62 ms. Longer blocks did not reproduce a consistent frame gain at comparable clocks. Leave off. Return to texture load dependencies in segment 8.
+
+13:30 to 13:44 UTC. [Texture dependencies](I-054.md) rule out blind reuse. [Direct depth conversion](I-055.md) saved a median 0.301 ms GPU at the dock with 29.94 FPS and 71.03% late share. Leave opt-in. The [producer audit](I-056.md) found eight eligible depth writes in every sampled dock frame. Test the 960x960 output first.
+
+13:51 to 13:58 UTC. [Direct depth writes](I-056.md) saved 0.257 ms median GPU across matched dock frames and only 0.107 ms across whole blocks. Keep optional. [Opening thread waits](I-057.md) found an 8.486 ms median WAIT_REG_MEM off-CPU span. After subtracting it only 11/201 skyline issue intervals fit a 30 FPS period. All eight CPU cores were online in the measured skyline windows. Preserve guest synchronization.
+
+14:03 to 14:13 UTC. [Neighbour audit](I-058.md) found 32.93% touching protections across separate calls. [Early notifications](I-059.md) saved 2.17 ms of median command CPU in 127 matched skyline pairs in the lower-overhead runs. Median issue interval fell 0.292 ms. Extra callbacks and no isolated display comparison yet. Leave opt-in and test constant settings on movement before promotion.
+
+Overlay readability check on Odin 3. Installed the diagnostic launcher over the existing guardliteplay runtime with the experiment off. Verified graph collapse and restoration on the title screen, including retained samples. The shorter panel clears the floating Odin button. Frame delay keeps the existing handoffMs measurement. No performance comparison in this UI check. Original data and settings verified after stopping.
+
+14:23 to 14:39 UTC. [Moving GPU trials](I-060.md) found a 0.560 ms median stationary colour gain across 35 equal-clock pairs. Combined GPU usage averaged 79.44% against 81.56% control, with insufficient matched movement. Same-generation texture gaps cost under 0.02 ms per qualifying frame in all three full windows. Follow [frequent passes](I-061.md) and verify attachment dependencies before merging.
+
+14:45 UTC. [Live layer check](I-062.md) detected changed pixels for 31/31 first-layer broadcasts and 18/30 stale substitutions on one object. Reject unconditional reuse. Original texture uploads stayed enabled.
+
+14:49 to 14:58 UTC. [GPU transition profiling](I-063.md) identified same-target uploads and their following draws across the two large submissions. [Targeted private indices](I-064.md) reduced uploads but added 69 passes and 0.240 ms GPU time at equal sampled clocks. Keep off. Check joint vertex and index dependencies before further changes.
+
+15:03 UTC. [Vertex-ready private copies](I-065.md) retained 99.96% of current dock passes through the selected draw. Median reduction across 59 clock-matched pairs was 59 passes and 0.099 ms GPU. Submission two contributed the clearest gain. Keep experimental until repeated on movement.
+
+15:09 UTC. [Four configurations in one session](I-066.md) gave a 0.612 ms median GPU saving for colour alone and 0.071 ms for selective index uploads alone at matched clocks. The second-submission lead did not repeat. Prioritize colour conversion and the remaining ninth segment.
+
+15:19 UTC. [720p display texture](I-067.md) passed the synthetic comparison after correcting byte order. Median stationary GPU saving was 0.158 ms in 206 draw-matched pairs and 0.164 ms in 52 pairs rematched on draws and passes. Movement comparison insufficient. Keep experimental.
+
+15:27 UTC. [Direct 720p write](I-068.md) matched all 3768320 synthetic bytes and removed one dump in every sampled trial. Mixed timing across 205 pairs, with no reliable full-frame benefit. Leave disabled.
+
+15:35 UTC. [Combined depth paths](I-069.md) saved a median 0.621 ms over direct colour alone in 200 clock-matched dock pairs. Movement insufficient. Check late guest pixel passes and the separate cluster of long presentation intervals.
+
+15:43 UTC. [Late shader ranking](I-070.md) measured 156 dock samples and 29 movement samples with direct depth and colour active. Keep pre-route samples separate from gameplay comparisons. See [updated test lengths](I-072.md). [The command CPU spike](I-071.md) did not repeat. Check common small passes and presentation timing during longer movement.
+
+15:49 UTC. [Quick, half and full](I-072.md) measured 30 qualifying frames in 30 seconds and 28 in 96.5 seconds, all in the first 30. Use full for late pass merges. All 282 sampled d4e6 and bd21 transitions across two earlier dock traces had matching targets and upload-only gaps, allowing barriers. Check index and vertex dependencies before moving uploads.
+
+15:56 UTC. [Late uploads](I-073.md) ruled out index-only work on three groups. Every b2d4 draw needed vertex and index uploads. The two other groups had 33259 vertex-upload draws and no shared index upload. Test overlap of recorded vertex copies with earlier pass reads next. Full route 29.94 FPS, 80.04% GPU, zero intervals above 50 ms, no speedup claimed.
+
+16:03 UTC. [Vertex overlap](I-074.md) identified 43.84 possible one-pass moves per dock frame and 43.61 / 39.11 in motion. Diagnostic only. Check actual barriers and attachment operations for d4e6 before moving a copy. The half test covers many of these draws despite limited ninth-segment coverage.
+
+16:10 UTC. [Adjacent command check](I-075.md) found 20.18 independent pairs per frame at the dock and 19.42 / 17.39 moving. The bd21 group usually follows vertex shader a405. Its second fetch uses a register index without per-read bounds enforcement. Keep the original render order until actual reads are bounded.
+
+16:17 UTC. [Vertex bounds](I-076.md) found 7400 bd21 candidates following a405 with automatic indexing and consistent inputs. Restrict the experiment to the exact verified index formula.
+
+16:22 UTC. [Guarded merge](I-077.md) removed 9.72 passes per trial dock frame. Only the strict 42 pairs showed a small GPU saving. Keep disabled. Investigate the second-leg GPU clock drop coinciding with 14 long intervals.
+
+16:39 UTC. [Clock and core activity](I-078.md) found a similar fast-core idle event before merging existed. The control repeated the drop in draws without a stall, at 29.93 FPS and 80.20% GPU busy. Keep merges off and monitor placement alongside steady third-submission costs.
+
+16:46 UTC. [Segment seven](I-079.md) found about 0.64 ms of mixed depth passes at the dock. A 30140-group resolve shift explains why segment seven alone is misleading. Track transfer rectangles across segment boundaries.
+
+16:53 UTC. [Reverse paired depth](I-080.md) reproduced the depth gain at -0.589 ms median over 206 equal-clock dock pairs. Keep paired depth fixed for further tests.
+
+16:57 UTC. [Vector stores](I-081.md) saved 0.925 ms at the dock on top of paired depth, with 107 of 133 equal-clock pairs faster. Eleven synthetic device checks passed. [Movement stalls](../04-issues/SD-001.md) remain open.
+
+16:59 UTC. [Colour-only vector stores](I-081.md) improved 141 of 152 strict matches across two half-route windows. Prioritize a full colour-only dock comparison. No player defaults changed.
+
+17:13 UTC. [CPU placement and dock colours](I-083.md) checked fixed odinplay. No gaps above 50 ms. All 193 dock-route mask samples allowed cores 0 to 7. Static surfaces tracked scalar references closely. The moving lamp needs a matched reference.
+
+17:20 UTC. [Fixed play CPU cleanup](I-084.md) installed on Odin. 29.94 FPS with no intervals over 50 ms. Prioritize write notifications with constant settings. Native-size lamp comparison supersedes the downsampled red value.
+
+17:35 UTC. [Four-page notifications](I-085.md) removed 705 calls per matched dock frame but showed no reliable frame-time benefit. Keep normal protections.
+
+17:40 UTC. [Temporary CPU placement](I-086.md) delivered 29.94 FPS with zero gaps above 50 ms. Only one move inside the timed route. Keep disabled. Next split the opening second submission's 8 ms off CPU. For dock GPU load prioritize submission three at 19.18 of 26.72 ms.
+
+21:33 UTC. [Five opening trials](I-087.md) isolated 5.11 ms of contended acquisition in submission two. Combined retries and shorter sleeps changed matched issue intervals by +0.040 ms. Leave both off. Profile the holder of the shared lock next.
+
+21:53 UTC. [Lock ownership and permission trials](I-088.md) attributed 61% to 62% of contended elapsed to attempts that sampled page permission work. Smaller invalidations added callbacks and grouping calls saved little time. Keep fixed defaults and return to GPU timing for sustained load.
+
+22:09 UTC. [Depth stores](I-089.md) added a measurable cutscene GPU saving over vector colour alone. [Changing write order](I-090.md) showed no consistent improvement. Retain the fixed vector pair. First-leg stalls clustered near GPU clock drops across both shader paths.
+
+22:24 UTC. [Movement response](I-091.md) tested early release and an eight-close hold. The hold had one timed event and no long gaps. Immediate release failed to sustain fast placement twice during leg two. Leave both off until repeated against observation mode.

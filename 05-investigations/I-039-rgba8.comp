@@ -1,0 +1,59 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+
+// Full 1200x704 non-gamma render target, 1216-pixel pitch. Match the
+// ReXGlue 32bpp dump, R/B swap, 8-in-32 endian and GetTiledOffset2D.
+#ifdef HARBOUR_VECTOR
+layout(local_size_x=2, local_size_y=32) in;
+#define STORE_TYPE uvec4
+#else
+layout(local_size_x=8, local_size_y=8) in;
+#define STORE_TYPE uint
+#endif
+layout(set=0, binding=0) uniform texture2D source_image;
+layout(set=1, binding=0, std430) writeonly buffer Guest { STORE_TYPE pixels[]; };
+
+uint tile_index(uint x, uint y) {
+#ifdef HARBOUR_MULTI
+    uint major = ((x >> 5) + (y >> 5) * ((gl_NumWorkGroups.x + 3u) >> 2)) << 9;
+#else
+    uint major = ((x >> 5) + (y >> 5) * 38u) << 9;
+#endif
+    uint minor = ((x & 7u) + ((y & 14u) << 2)) << 2;
+    uint off = major + ((minor & ~15u) << 1) + (minor & 15u) + ((y & 1u) << 4);
+    return ((off & ~511u) << 3 | (y & 16u) << 7 | (off & 448u) << 2 |
+            ((((y & 8u) >> 2) + (x >> 3)) & 3u) << 6 | (off & 63u)) >> 2;
+}
+
+uint packed_pixel(uvec2 p) {
+    vec4 c = texelFetch(source_image, ivec2(p), 0);
+#ifdef HARBOUR_DISPLAY_WRITE
+    // Display resolve swaps R/B without reversing the bytes in the word.
+    return packUnorm4x8(c.bgra);
+#else
+    // BGRA after the guest swap, then reverse bytes within each word.
+    return packUnorm4x8(c.argb);
+#endif
+}
+
+#ifdef HARBOUR_LINEAR_STORE
+#include "I-090-linear-store.glsl"
+#endif
+
+void main() {
+    uvec2 p = gl_GlobalInvocationID.xy;
+#ifdef HARBOUR_VECTOR
+#ifdef HARBOUR_LINEAR_STORE
+    uint dest = linear_store(p);
+#else
+    // Four neighbouring words share every address bit above bit one.
+    p.x *= 4u;
+    uint dest = tile_index(p.x, p.y) >> 2;
+#endif
+    pixels[dest] = uvec4(
+        packed_pixel(p), packed_pixel(p + uvec2(1, 0)),
+        packed_pixel(p + uvec2(2, 0)), packed_pixel(p + uvec2(3, 0)));
+#else
+    pixels[tile_index(p.x, p.y)] = packed_pixel(p);
+#endif
+}

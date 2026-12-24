@@ -1,0 +1,22 @@
+--- a/src/graphics/pipeline/texture/cache.cpp
++++ b/src/graphics/pipeline/texture/cache.cpp
+@@ -436,14 +436,11 @@
+     // textures, with linear (untiled) surfaces handled by the dedicated
+     // linear upload path in D3D12TextureCache.
+     if (streaming_8bit) {
+-      if (texture.GetGuestBaseSize()) {
+-        texture.WatchCallback(global_lock, false);
+-      }
+-      if (texture.GetGuestMipsSize()) {
+-        texture.WatchCallback(global_lock, true);
+-      }
+-      base_outdated = base_outdated || texture.base_outdated(global_lock);
+-      mips_outdated = mips_outdated || texture.mips_outdated(global_lock);
++      // Request the same refresh without simulating a fired memory watch.
++      // Only FireWatches unlinks a fired watch. A direct callback would
++      // discard the live handle and register a duplicate after every load.
++      base_outdated |= texture.GetGuestBaseSize() != 0;
++      mips_outdated |= texture.GetGuestMipsSize() != 0;
+     }
+   }
+   if (!base_outdated && !mips_outdated) {

@@ -18,3 +18,15 @@ class ShaderCounts(unittest.TestCase):
                       self.cache[:20]+bytes(36)):
             with self.assertRaises(ValueError):
                 list(selected(cache,{77}))
+
+    def test_vertex_fetches(self):
+        from gpu_shader_counts import shader_data, vertex_fetches
+        data = struct.pack('>9I', 0x52001,0x2000,0,
+                           (2<<30)|(4<<5)|(31<<20)|(1<<25),0,21,
+                           0,1<<30,0x7fffff00)
+        cache = self.cache[:8] + struct.pack('<QI', 77, 9) + data
+        self.assertEqual(list(selected(cache,{77})), [])
+        self.assertEqual(list(shader_data(cache,{77},False)), [(77,data)])
+        self.assertEqual(list(vertex_fetches(data)),
+                         ['full slot=94 stride=21 offset=0 src=r4.z relative=0 predicated=0',
+                          'mini offset=-1'])

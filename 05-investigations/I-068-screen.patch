@@ -1,0 +1,114 @@
+--- a/include/rex/graphics/vulkan/render_target_cache.h
++++ b/include/rex/graphics/vulkan/render_target_cache.h
+@@ -853,6 +853,7 @@
+   // buffer. VK_NULL_HANDLE if failed to create.
+   std::unordered_map<DumpPipelineKey, VkPipeline, DumpPipelineKey::Hasher> dump_pipelines_;
+   VkPipelineLayout fused_layout_{};
++  VkPipeline screen_pipeline_{};
+   VkPipeline rgba_pipeline_{};
+   VkPipeline fused_pipeline_{};
+   VkPipelineLayout direct_resolve_pipeline_layout_color_ = VK_NULL_HANDLE;
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include "../harbour_gpu.h"
+ #include "../harbour_rgba.h"
++#include "../harbour_screen.h"
+ #include "../harbour_lighting.h"
+ #include <algorithm>
+ #include <array>
+@@ -632,6 +633,9 @@
+         vulkan_device, layout, harbour_lighting, sizeof(harbour_lighting));
+   }
+   if (fused_layout_) {
++    screen_pipeline_ = ui::vulkan::util::CreateComputePipeline(
++        vulkan_device, fused_layout_, harbour_screen, sizeof(harbour_screen));
++    __android_log_print(ANDROID_LOG_ERROR, "HarbourRgba", "screen=%d", int(bool(screen_pipeline_)));
+     rgba_pipeline_ = ui::vulkan::util::CreateComputePipeline(
+         vulkan_device, fused_layout_, harbour_rgba, sizeof(harbour_rgba));
+   }
+@@ -1089,6 +1093,7 @@
+   }
+   render_passes_.clear();
+ 
++  ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, screen_pipeline_);
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, rgba_pipeline_);
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, fused_pipeline_);
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipelineLayout, device, fused_layout_);
+@@ -1206,14 +1211,16 @@
+       const draw_util::ResolveCopyShaderInfo& copy_shader_info =
+           draw_util::resolve_copy_shader_info[size_t(copy_shader)];
+       const bool rgba = copy_shader == draw_util::ResolveCopyShaderIndex::kFast32bpp1x2xMSAA;
++      const bool screen = rgba && uint32_t(dest.copy_dest_endian) == 0;
+       auto fused_source = [&]() -> VulkanRenderTarget* {
+         if (draw_resolution_scaled || GetPath() != Path::kHostRenderTargets ||
+             resolve_info.IsCopyingDepth()) return nullptr;
+         if (rgba) {
++          if (screen && (!harbour_gpu::probe.screen_on || !screen_pipeline_)) return nullptr;
+           if (!harbour_gpu::probe.rgba_mode || !rgba_pipeline_ ||
+               dest.copy_dest_format != xenos::ColorFormat::k_8_8_8_8 ||
+               uint32_t(dest.copy_dest_number) != 0 || dest.copy_dest_exp_bias ||
+-              !dest.copy_dest_swap || uint32_t(dest.copy_dest_endian) != 2) return nullptr;
++              !dest.copy_dest_swap || (!screen && uint32_t(dest.copy_dest_endian) != 2)) return nullptr;
+           // The normal clear code follows the write and invalidation below.
+         } else if (!harbour_gpu::probe.fused_mode || !fused_pipeline_ ||
+                    resolve_info.IsClearingDepth() || resolve_info.IsClearingColor() ||
+@@ -1231,19 +1238,19 @@
+         const bool half_width = rgba && xy.width_div_8 == 75;
+         const bool half_height = rgba && resolve_info.height_div_8 == 44;
+         if (half_width && !half_height) return nullptr;
+-        const uint32_t rt_pitch = half_width ? 8 : 15;
+-        const uint32_t row_pixels = half_width ? 608 : 1216;
+-        const uint32_t pixels_y = half_height ? 352 : 704;
++        const uint32_t rt_pitch = screen ? 16 : half_width ? 8 : 15;
++        const uint32_t row_pixels = screen ? 1280 : half_width ? 608 : 1216;
++        const uint32_t pixels_y = screen ? 720 : half_height ? 352 : 704;
+         const auto format = rgba ? xenos::ColorRenderTargetFormat::k_8_8_8_8
+                                  : xenos::ColorRenderTargetFormat::k_2_10_10_10_FLOAT;
+         if (src.format != uint32_t(format) || src.format_is_64bpp || src.is_depth ||
+             src.msaa_samples != xenos::MsaaSamples::k1X || src.pitch_tiles != rt_pitch ||
+             xy.edram_offset_x_div_8 || xy.edram_offset_y_div_8 ||
+-            xy.width_div_8 != (half_width ? 75u : 150u) || resolve_info.height_div_8 != pixels_y / 8 ||
++            xy.width_div_8 != (screen ? 160u : half_width ? 75u : 150u) || resolve_info.height_div_8 != pixels_y / 8 ||
+             dest.copy_dest_array || uint32_t(dc.copy_sample_select) != 0 ||
+             dc.offset_x_div_8 || dc.offset_y_div_8 || dc.pitch_aligned_div_32 != row_pixels / 32 ||
+             resolve_info.copy_dest_extent_start != resolve_info.copy_dest_base ||
+-            resolve_info.copy_dest_extent_length != row_pixels * pixels_y * (rgba ? 4u : 8u) ||
++            resolve_info.copy_dest_extent_length != row_pixels * (screen ? 736u : pixels_y) * (rgba ? 4u : 8u) ||
+             GetColorOwnershipTransferVulkanFormat(format, src.msaa_samples) !=
+                 (rgba ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R16G16B16A16_SFLOAT)) return nullptr;
+         uint32_t base, width, rows, pitch;
+@@ -1368,14 +1375,16 @@
+                 source_rt->current_layout(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+             source_rt->SetUsage(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT,
+                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+-            command_processor_.BindExternalComputePipeline(rgba ? rgba_pipeline_ : fused_pipeline_);
++            command_processor_.BindExternalComputePipeline(
++                screen ? screen_pipeline_ : rgba ? rgba_pipeline_ : fused_pipeline_);
+             VkDescriptorSet sets[]{source_rt->GetDescriptorSetTransferSource(), descriptor_set_dest};
+             command_buffer.CmdVkBindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, fused_layout_,
+                                                     0, 2, sets, 0, nullptr);
+             command_processor_.SubmitBarriers(true);
+             command_buffer.CmdVkDispatch(0, resolve_info.coordinate_info.width_div_8,
+                                            resolve_info.height_div_8, 1);
+-            if (rgba) ++harbour_gpu::probe.work.rgba;
++            if (screen) ++harbour_gpu::probe.work.screen_writes;
++            else if (rgba) ++harbour_gpu::probe.work.rgba;
+             else ++harbour_gpu::probe.work.fused;
+           } else {
+             UseEdramBuffer(EdramBufferUsage::kComputeRead);
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5303,7 +5303,10 @@
+     char value[PROP_VALUE_MAX]{};
+     char display_mode[PROP_VALUE_MAX]{};
+     const int display_length = __system_property_get("debug.harbour.display", display_mode);
+-    harbour_gpu::probe.display_on = display_length == 1 && display_mode[0] == '1' &&
++    harbour_gpu::probe.display_on = display_length == 1 && display_mode[0] == '1';
++    char screen[PROP_VALUE_MAX]{};
++    harbour_gpu::probe.screen_on =
++        __system_property_get("debug.harbour.screenwrite", screen) == 1 && screen[0] == '1' &&
+         (frame_current_ / 31) % 2;
+     char range_mode[PROP_VALUE_MAX]{};
+     const int range_length = __system_property_get("debug.harbour.range", range_mode);

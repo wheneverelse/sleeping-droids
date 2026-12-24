@@ -1,0 +1,26 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -3872,5 +3872,6 @@
+         (hash == 0xe81e6c22e281a024ULL && mod == 0x400000000001ULL && mask == 3)) {
+       char value[PROP_VALUE_MAX] = {};
+-      bool linear = __system_property_get("debug.harbour.linear", value) == 1 && value[0] == '1';
++      const int length = __system_property_get("debug.harbour.linear", value);
++      bool linear = !length || (length == 1 && value[0] == '1');
+       for (uint32_t bits = mask; linear && bits; bits &= bits - 1) {
+         linear = texture_cache_->GetActiveTextureSwizzledSigns(__builtin_ctz(bits)) == 0;
+@@ -5257,9 +5258,11 @@
+   if (is_opening_frame) {
+     char fused_mode[PROP_VALUE_MAX]{};
+-    harbour_gpu::probe.fused_mode =
+-        __system_property_get("debug.harbour.fused", fused_mode) == 1 && fused_mode[0] == '1';
++    const int fused_length = __system_property_get("debug.harbour.fused", fused_mode);
++    harbour_gpu::probe.fused_mode = !fused_length ? 1 :
++        fused_length == 1 && fused_mode[0] == '1';
+     char image_mode[PROP_VALUE_MAX]{};
+-    harbour_gpu::probe.direct_mode =
+-        __system_property_get("debug.harbour.image", image_mode) == 1 &&
++    const int image_length = __system_property_get("debug.harbour.image", image_mode);
++    harbour_gpu::probe.direct_mode = !image_length ? 3 :
++        image_length == 1 &&
+         image_mode[0] >= '0' && image_mode[0] <= '3' ? unsigned(image_mode[0] - '0') : 0;
+     frame_open_ = true;

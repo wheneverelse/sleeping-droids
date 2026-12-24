@@ -1,0 +1,33 @@
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -2337,6 +2337,8 @@
+   if (unprotect) {
+     uint8_t* protect_base = membase_ + heap_base_;
+     uint32_t unprotect_system_page_first = UINT32_MAX;
++    const bool audit=harbour_owner::state.mode.load(std::memory_order_relaxed)==8;
++    uint32_t previous_end=UINT32_MAX;
+     const bool combine = heap_base_==0xA0000000 && system_page_size_==4096 &&
+         page_size_==65536 && !host_address_offset() &&
+         harbour_owner::state.mode.load(std::memory_order_relaxed)==7;
+@@ -2354,6 +2356,13 @@
+       }
+       if (unprotect_page) {
+         if (unprotect_system_page_first == UINT32_MAX) {
++          if (audit && previous_end!=UINT32_MAX) {
++            bool eligible = heap_base_==0xA0000000 && system_page_size_==4096 &&
++                page_size_==65536 && !host_address_offset() && (i>>4)<page_table_.size() &&
++                (page_table_[i>>4].state & memory::kMemoryAllocationCommit);
++            unsigned bucket=harbour_owner::bucket(previous_end,i,eligible);
++            harbour_owner::state.gaps[bucket].fetch_add(1,std::memory_order_relaxed);
++          }
+           unprotect_system_page_first = i;
+         }
+       } else {
+@@ -2371,6 +2380,7 @@
+           rex::memory::Protect(protect_base + unprotect_system_page_first * system_page_size_,
+                                (i - unprotect_system_page_first) * system_page_size_,
+                                rex::memory::PageAccess::kReadWrite);
++          previous_end=i-1;
+           unprotect_system_page_first = UINT32_MAX;
+         }
+       }

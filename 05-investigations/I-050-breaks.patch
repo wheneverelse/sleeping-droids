@@ -1,0 +1,78 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5533,6 +5533,7 @@
+       return false;
+     }
+     harbour_gpu::probe.begin(vulkan_device, command_buffer.buffer, frame_current_, is_closing_frame);
++    if (harbour_gpu::replay) harbour_gpu::replay->breaks.shared = shared_memory_->buffer();
+     auto& timing = harbour_gpu::probe.slots.at(command_buffer.buffer);
+     const auto replay_begin = harbour::now();
+     const auto replay_cpu = harbour::now(CLOCK_THREAD_CPUTIME_ID);
+--- a/src/graphics/vulkan/deferred_command_buffer.cpp
++++ b/src/graphics/vulkan/deferred_command_buffer.cpp
+@@ -67,7 +67,14 @@
+         } else {
+           render_pass_begin_info.pClearValues = nullptr;
+         }
+-        if (sample) sample->begin_pass(command_buffer);
++        if (sample) {
++          harbour_gpu::Slices::Target target{};
++          target.known = true;
++          target.fb = args.framebuffer;
++          target.pass = args.render_pass;
++          sample->breaks.enter(target);
++          sample->begin_pass(command_buffer);
++        }
+         dfn.vkCmdBeginRenderPass(command_buffer, &render_pass_begin_info, args.contents);
+       } break;
+ 
+@@ -135,6 +142,7 @@
+       } break;
+ 
+       case Command::kVkClearColorImage: {
++        if (sample) sample->breaks.mask |= 8;
+         auto& args = *reinterpret_cast<const ArgsVkClearColorImage*>(stream);
+         dfn.vkCmdClearColorImage(
+             command_buffer, args.image, args.image_layout, &args.color, args.range_count,
+@@ -145,7 +153,12 @@
+ 
+       case Command::kVkCopyBuffer: {
+         auto& args = *reinterpret_cast<const ArgsVkCopyBuffer*>(stream);
+-        if (sample) ++sample->count.copies;
++        if (sample) {
++          ++sample->count.copies;
++          sample->breaks.copy(args.dst_buffer, args.region_count, reinterpret_cast<const VkBufferCopy*>(
++              reinterpret_cast<const uint8_t*>(stream) +
++              rex::align(sizeof(ArgsVkCopyBuffer), alignof(VkBufferCopy))));
++        }
+         dfn.vkCmdCopyBuffer(command_buffer, args.src_buffer, args.dst_buffer, args.region_count,
+                             reinterpret_cast<const VkBufferCopy*>(
+                                 reinterpret_cast<const uint8_t*>(stream) +
+@@ -153,6 +166,7 @@
+       } break;
+ 
+       case Command::kVkCopyBufferToImage: {
++        if (sample) sample->breaks.mask |= 8;
+         auto& args = *reinterpret_cast<const ArgsVkCopyBufferToImage*>(stream);
+         dfn.vkCmdCopyBufferToImage(
+             command_buffer, args.src_buffer, args.dst_image, args.dst_image_layout,
+@@ -233,7 +247,10 @@
+         rendering_info.pColorAttachments = color_attachments;
+         rendering_info.pDepthAttachment = depth_attachment;
+         rendering_info.pStencilAttachment = stencil_attachment;
+-        if (sample) sample->begin_pass(command_buffer);
++        if (sample) {
++          sample->breaks.render(rendering_info);
++          sample->begin_pass(command_buffer);
++        }
+         dfn.vkCmdBeginRendering(command_buffer, &rendering_info);
+       } break;
+ 
+@@ -243,6 +260,7 @@
+         break;
+ 
+       case Command::kVkPipelineBarrier: {
++        if (sample) sample->breaks.mask |= 16;
+         auto& args = *reinterpret_cast<const ArgsVkPipelineBarrier*>(stream);
+         size_t barrier_offset_bytes = sizeof(ArgsVkPipelineBarrier);
+         const VkMemoryBarrier* memory_barriers = nullptr;

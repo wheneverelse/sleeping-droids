@@ -1,0 +1,71 @@
+--- a/src/graphics/vulkan/pipeline_cache.cpp
++++ b/src/graphics/vulkan/pipeline_cache.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <android/log.h>
++#include <chrono>
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
+@@ -3480,8 +3482,20 @@
+   const ui::vulkan::VulkanDevice::Functions& dfn = vulkan_device->functions();
+   const VkDevice device = vulkan_device->device();
+   VkPipeline pipeline;
++  const auto trial_hash = creation_arguments.pixel_shader
++      ? creation_arguments.pixel_shader->shader().ucode_data_hash() : 0;
++  const bool measure = trial_hash == 0x7efb5ed4feac42b2ULL || trial_hash == 0xe81e6c22e281a024ULL;
++  using TrialClock = std::chrono::steady_clock;
++  const auto started = measure ? TrialClock::now() : TrialClock::time_point{};
+   VkResult create_result = dfn.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1,
+                                                          &pipeline_create_info, nullptr, &pipeline);
++  if (measure) {
++    auto us = std::chrono::duration_cast<std::chrono::microseconds>(TrialClock::now()-started);
++    __android_log_print(ANDROID_LOG_ERROR, "HarbourCreate",
++        "%016llx mod=%016llx dynamic=%d result=%d us=%lld", (unsigned long long)trial_hash,
++        (unsigned long long)description.pixel_shader_modification, int(use_dynamic_rendering),
++        int(create_result), (long long)us.count());
++  }
+   if (create_result != VK_SUCCESS) {
+     uint64_t ps_hash = creation_arguments.pixel_shader
+                            ? creation_arguments.pixel_shader->shader().ucode_data_hash()
+--- a/src/input/input_system.cpp
++++ b/src/input/input_system.cpp
+@@ -9,6 +9,9 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <sys/system_properties.h>
++#include <android/log.h>
++#include <chrono>
+ #include <algorithm>
+ #include <cmath>
+ 
+@@ -247,6 +250,26 @@
+   }
+   if (out_state) {
+     *out_state = merged;
++    if (user_index == 0) {
++      using Clock = std::chrono::steady_clock;
++      static thread_local bool armed = true;
++      static thread_local Clock::time_point until{};
++      char value[PROP_VALUE_MAX] = {};
++      const bool forward = __system_property_get("debug.harbour.forward", value) == 1 && value[0] == '1';
++      const auto now = Clock::now();
++      if (forward && armed) {
++        armed = false;
++        until = now + std::chrono::seconds(4);
++        __android_log_print(ANDROID_LOG_ERROR, "HarbourRoute", "start");
++      }
++      if (!forward) armed = true;
++      if (forward && now < until) {
++        out_state->gamepad.thumb_ly = 32767;
++      } else if (until != Clock::time_point{}) {
++        until = Clock::time_point{};
++        __android_log_print(ANDROID_LOG_ERROR, "HarbourRoute", "end");
++      }
++    }
+   }
+   return X_ERROR_SUCCESS;
+ }

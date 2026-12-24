@@ -1,0 +1,68 @@
+--- a/include/rex/graphics/pipeline/texture/cache.h
++++ b/include/rex/graphics/pipeline/texture/cache.h
+@@ -209,4 +209,7 @@
+   class Texture {
+    public:
++    inline static std::atomic<uint32_t> next_trace_id{0};
++    const uint32_t trace_id = ++next_trace_id;
++    std::atomic<uint64_t> trace_reason[2]{};
+     Texture(const Texture& texture) = delete;
+     Texture& operator=(const Texture& texture) = delete;
+--- a/src/graphics/pipeline/texture/cache.cpp
++++ b/src/graphics/pipeline/texture/cache.cpp
+@@ -10,4 +10,5 @@
+  */
+ 
++#include "../../harbour_texture.h"
+ #include <algorithm>
+ #include <cstdint>
+@@ -347,5 +348,9 @@
+   // Invalidate textures. Toggling individual textures between scaled and
+   // unscaled also relies on invalidation through shared memory.
++  harbour_texture::start = start_unscaled;
++  harbour_texture::length = length_unscaled;
++  harbour_texture::active = ++harbour_texture::generation;
+   shared_memory().RangeWrittenByGpu(start_unscaled, length_unscaled);
++  harbour_texture::active = 0;
+ }
+ 
+@@ -838,4 +843,8 @@
+                                  bool invalidated_by_gpu) {
+   Texture& texture = *static_cast<Texture*>(context);
++  bool mip = argument != 0;
++  texture.trace_reason[mip].store(harbour_texture::reason(invalidated_by_gpu,
++      uint64_t(mip ? texture.key().mip_page : texture.key().base_page) << 12,
++      mip ? texture.GetGuestMipsSize() : texture.GetGuestBaseSize()));
+   texture.WatchCallback(global_lock, argument != 0);
+   texture.texture_cache().texture_became_outdated_.store(true, std::memory_order_release);
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -10,4 +10,5 @@
+  */
+ 
++#include "../harbour_texture.h"
+ #include <algorithm>
+ #include <array>
+@@ -1281,4 +1282,7 @@
+   uint32_t block_height = guest_format_info->block_height;
+   uint32_t bytes_per_block = guest_format_info->bytes_per_block();
++  const uint64_t trace_reasons[] = {
++      load_base ? texture.trace_reason[0].exchange(0) : 0,
++      load_mips ? texture.trace_reason[1].exchange(0) : 0};
+   uint32_t level_first = load_base ? 0 : 1;
+   uint32_t level_last = load_mips ? texture_key.mip_max_level : 0;
+@@ -1610,5 +1614,13 @@
+       }
+       command_processor_.SubmitBarriers(true);
+-      command_buffer.CmdVkDispatch(4, group_count_x, group_count_y, load_constants.size_blocks[2]);
++      uint64_t reason = trace_reasons[!is_base];
++      uint32_t resolved = uint32_t(reason >> 32);
++      uint32_t tag = harbour_texture::tag({
++          texture.trace_id, width, height, uint32_t(guest_format), uint32_t(load_shader),
++          uint32_t(texture_key.tiled), uint32_t(texture_key.endianness), level,
++          uint32_t(texture_key.mip_max_level), uint32_t(pipeline_float_convert != VK_NULL_HANDLE),
++          group_count_x * group_count_y * load_constants.size_blocks[2],
++          uint32_t(reason), resolved, resolved ? harbour_texture::generation - resolved : 0});
++      command_buffer.CmdVkDispatch(tag, group_count_x, group_count_y, load_constants.size_blocks[2]);
+       load_constants.guest_offset += level_array_slice_stride_bytes_scaled;
+       load_constants.host_offset += uint32_t(level_host_layout.slice_size_bytes);

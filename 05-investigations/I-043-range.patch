@@ -1,0 +1,175 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -12,6 +12,8 @@
+ #include <algorithm>
+ #include <cstring>
+ #include <utility>
++#include <span>
++#include "harbour_gpu.h"
+ 
+ #include <rex/assert.h>
+ #include <rex/bit.h>
+@@ -387,45 +389,59 @@
+   }
+ 
+   // Some texture or buffer is empty, for example - safe to draw in this case.
+-  std::vector<std::pair<uint32_t, uint32_t>> merged_ranges;
+-  merged_ranges.reserve(count);
+-  for (size_t i = 0; i < count; ++i) {
+-    uint32_t start = ranges[i].first;
+-    uint32_t length = ranges[i].second;
+-    if (!length) {
+-      continue;
+-    }
+-    if (start > kBufferSize || (kBufferSize - start) < length) {
+-      return false;
+-    }
+-    merged_ranges.emplace_back(start, length);
+-  }
+-  if (merged_ranges.empty()) {
+-    return true;
+-  }
+-
+-  SCOPE_profile_cpu_f("gpu");
+-
+-  std::sort(merged_ranges.begin(), merged_ranges.end(),
+-            [](const std::pair<uint32_t, uint32_t>& a, const std::pair<uint32_t, uint32_t>& b) {
+-              return a.first < b.first;
+-            });
+-  size_t merged_write = 0;
+-  for (size_t i = 1; i < merged_ranges.size(); ++i) {
+-    std::pair<uint32_t, uint32_t>& range_previous = merged_ranges[merged_write];
+-    const std::pair<uint32_t, uint32_t>& range_current = merged_ranges[i];
+-    uint64_t previous_end = uint64_t(range_previous.first) + uint64_t(range_previous.second);
+-    uint64_t current_start = uint64_t(range_current.first);
+-    if (current_start <= previous_end) {
+-      uint64_t current_end = current_start + uint64_t(range_current.second);
+-      if (current_end > previous_end) {
+-        range_previous.second = uint32_t(current_end - uint64_t(range_previous.first));
+-      }
+-    } else {
+-      merged_ranges[++merged_write] = range_current;
+-    }
+-  }
+-  merged_ranges.resize(merged_write + 1);
++  using Range = std::pair<uint32_t, uint32_t>;
++  std::span<const Range> merged_ranges;
++  std::vector<Range> storage;
++  auto& stats = harbour_gpu::probe.work;
++  if (count == 1) ++stats.single_calls;
++  if (count == 1 && harbour_gpu::probe.range_mode) {
++    ++stats.single_fast;
++    const auto [start, length] = ranges[0];
++    if (!length) return true;
++    if (start > kBufferSize || length > kBufferSize - start) return false;
++    merged_ranges = {ranges, 1};
++  } else {
++    storage.reserve(count);
++    for (size_t i = 0; i < count; ++i) {
++      uint32_t start = ranges[i].first;
++      uint32_t length = ranges[i].second;
++      if (!length) {
++        continue;
++      }
++      if (start > kBufferSize || (kBufferSize - start) < length) {
++        return false;
++      }
++      storage.emplace_back(start, length);
++    }
++    if (storage.empty()) {
++      return true;
++    }
++
++    SCOPE_profile_cpu_f("gpu");
++
++    std::sort(storage.begin(), storage.end(),
++              [](const std::pair<uint32_t, uint32_t>& a, const std::pair<uint32_t, uint32_t>& b) {
++                return a.first < b.first;
++              });
++    size_t merged_write = 0;
++    for (size_t i = 1; i < storage.size(); ++i) {
++      std::pair<uint32_t, uint32_t>& range_previous = storage[merged_write];
++      const std::pair<uint32_t, uint32_t>& range_current = storage[i];
++      uint64_t previous_end = uint64_t(range_previous.first) + uint64_t(range_previous.second);
++      uint64_t current_start = uint64_t(range_current.first);
++      if (current_start <= previous_end) {
++        uint64_t current_end = current_start + uint64_t(range_current.second);
++        if (current_end > previous_end) {
++          range_previous.second = uint32_t(current_end - uint64_t(range_previous.first));
++        }
++      } else {
++        storage[++merged_write] = range_current;
++      }
++    }
++    storage.resize(merged_write + 1);
++
++    merged_ranges = storage;
++  }
+ 
+   for (const std::pair<uint32_t, uint32_t>& range : merged_ranges) {
+     if (!EnsureHostGpuMemoryAllocated(range.first, range.second)) {
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4038,6 +4038,12 @@
+     return draw_fail("update_bindings");
+   }
+ 
++  // Delay only changed vertex ranges within this draw. No command, index
++  // request, or export may move across a draw boundary.
++  constexpr size_t kFetchCount = std::tuple_size_v<decltype(vertex_buffer_states_)>;
++  uint32_t pending_indices[kFetchCount];
++  size_t pending_count = 0;
++  auto& range_probe = harbour_gpu::probe;
+   // Ensure vertex buffers are resident.
+   const Shader::ConstantRegisterMap& constant_map_vertex = vertex_shader->constant_register_map();
+   for (uint32_t i = 0; i < rex::countof(constant_map_vertex.vertex_fetch_bitmap); ++i) {
+@@ -4075,6 +4081,11 @@
+         vertex_buffers_in_sync_[vfetch_index >> 6] |= vfetch_bit;
+         continue;
+       }
++      ++range_probe.work.vertex_ranges;
++      if (range_probe.range_mode == 2) {
++        pending_indices[pending_count++] = vfetch_index;
++        continue;
++      }
+       if (!shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
+         REXGPU_ERROR(
+             "Failed to request vertex buffer at 0x{:08X} (size {}) in the shared "
+@@ -4085,6 +4096,25 @@
+       state.address = vfetch_constant.address;
+       state.size = vfetch_constant.size;
+       vertex_buffers_in_sync_[vfetch_index >> 6] |= vfetch_bit;
++    }
++  }
++
++  if (pending_count) {
++    std::pair<uint32_t, uint32_t> ranges[kFetchCount];
++    for (size_t j = 0; j < pending_count; ++j) {
++      auto fetch = regs.GetVertexFetch(pending_indices[j]);
++      ranges[j] = {fetch.address << 2, fetch.size << 2};
++    }
++    if (!shared_memory_->RequestRanges(ranges, pending_count)) {
++      return draw_fail("vertex_ranges");
++    }
++    range_probe.work.saved_calls += unsigned(pending_count - 1);
++    // Never mark an unverified vertex range resident on failure.
++    for (size_t j = 0; j < pending_count; ++j) {
++      uint32_t index = pending_indices[j];
++      vertex_buffer_states_[index].address = ranges[j].first >> 2;
++      vertex_buffer_states_[index].size = ranges[j].second >> 2;
++      vertex_buffers_in_sync_[index >> 6] |= uint64_t(1) << (index & 63);
+     }
+   }
+ 
+@@ -5267,6 +5297,11 @@
+         image_mode[0] >= '0' && image_mode[0] <= '3' ? unsigned(image_mode[0] - '0') : 0;
+     frame_open_ = true;
+     char value[PROP_VALUE_MAX]{};
++    char range_mode[PROP_VALUE_MAX]{};
++    const int range_length = __system_property_get("debug.harbour.range", range_mode);
++    harbour_gpu::probe.range_mode = !range_length ? 1 :
++        range_length == 1 && range_mode[0] >= '0' && range_mode[0] <= '2'
++            ? unsigned(range_mode[0] - '0') : 0;
+     char rgba_mode[PROP_VALUE_MAX]{};
+     const int rgba_length = __system_property_get("debug.harbour.rgba", rgba_mode);
+     harbour_gpu::probe.rgba_mode = rgba_length == 1 && rgba_mode[0] == '1';

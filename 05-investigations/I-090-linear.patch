@@ -1,0 +1,86 @@
+--- a/include/rex/graphics/vulkan/render_target_cache.h
++++ b/include/rex/graphics/vulkan/render_target_cache.h
+@@ -853,6 +853,7 @@
+   // buffer. VK_NULL_HANDLE if failed to create.
+   std::unordered_map<DumpPipelineKey, VkPipeline, DumpPipelineKey::Hasher> dump_pipelines_;
+   VkPipelineLayout fused_layout_{};
++  VkPipeline linear_depth_{}, linear_color_{};
+   VkPipeline vector_depth_{}, vector_color_{};
+   VkPipeline depth_write_pipeline_{};
+   VkPipelineLayout depth_write_layout_{};
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5304,12 +5304,14 @@
+     static const unsigned baseline = [] {
+       char value[PROP_VALUE_MAX]{};
+       if (__system_property_get("debug.harbour.vector", value) == 1) {
++        if (value[0] == '6') return 7u;
+         if (value[0] == '4') return 1u;
+         if (value[0] == '5') return 2u;
+       }
+       return 3u;
+     }();
+-    profile.vector_mode = (frame_current_ / 31) % 2 ? 3u : baseline;
++    const bool alternate = (frame_current_ / 31) % 2;
++    profile.vector_mode = baseline == 7 ? (alternate ? 7u : 3u) : (alternate ? 3u : baseline);
+     profile.private_indices = false;
+     frame_open_ = true;
+     frame_used_async_placeholder_pipeline_ = false;
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -12,6 +12,8 @@
+ #include "../harbour_gpu.h"
+ #include "../harbour_rgba.h"
+ #include "../harbour_zwrite.h"
++#include "../harbour_ldepth.h"
++#include "../harbour_lcolor.h"
+ #include "../harbour_vdepth.h"
+ #include "../harbour_vcolor.h"
+ #include "../harbour_lighting.h"
+@@ -637,6 +639,8 @@
+   fused_sets[0] = descriptor_set_layout_sampled_image_x2_;
+   if (!dfn.vkCreatePipelineLayout(device, &fused_info, nullptr, &layout)) {
+     depth_write_layout_ = layout;
++    linear_depth_ = ui::vulkan::util::CreateComputePipeline(
++        vulkan_device, layout, harbour_ldepth, sizeof(harbour_ldepth));
+     vector_depth_ = ui::vulkan::util::CreateComputePipeline(
+         vulkan_device, layout, harbour_vdepth, sizeof(harbour_vdepth));
+     depth_write_pipeline_ = ui::vulkan::util::CreateComputePipeline(
+@@ -644,6 +648,8 @@
+   }
+   __android_log_print(ANDROID_LOG_ERROR, "HarbourDirect", "zwrite=%d", int(bool(depth_write_pipeline_)));
+   if (fused_layout_) {
++    linear_color_ = ui::vulkan::util::CreateComputePipeline(
++        vulkan_device, fused_layout_, harbour_lcolor, sizeof(harbour_lcolor));
+     vector_color_ = ui::vulkan::util::CreateComputePipeline(
+         vulkan_device, fused_layout_, harbour_vcolor, sizeof(harbour_vcolor));
+     rgba_pipeline_ = ui::vulkan::util::CreateComputePipeline(
+@@ -1103,6 +1109,8 @@
+   }
+   render_passes_.clear();
+ 
++  ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, linear_color_);
++  ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, linear_depth_);
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, vector_color_);
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, vector_depth_);
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device, rgba_pipeline_);
+@@ -1426,7 +1434,10 @@
+                 source_rt->current_layout(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+             source_rt->SetUsage(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT,
+                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+-            const VkPipeline vector_pipeline = depth_write ? vector_depth_ : vector_color_;
++            const VkPipeline candidate = depth_write ? linear_depth_ : linear_color_;
++            const bool linear = (harbour_gpu::probe.vector_mode & 4u) && candidate;
++            const VkPipeline vector_pipeline = linear ? candidate :
++                (depth_write ? vector_depth_ : vector_color_);
+             const bool vector_store = rgba && vector_pipeline &&
+                 (harbour_gpu::probe.vector_mode & (depth_write ? 2u : 1u)) &&
+                 !(resolve_info.height_div_8 & 3u) && !(copy_dest_base & 15u) &&
+@@ -1441,6 +1452,7 @@
+             command_buffer.CmdVkDispatch(0, resolve_info.coordinate_info.width_div_8,
+                                            resolve_info.height_div_8 >> (vector_store ? 2 : 0), 1);
+             if (vector_store) {
++              if (linear) ++harbour_gpu::probe.work.linear_stores;
+               if (depth_write) ++harbour_gpu::probe.work.vector_depth;
+               else ++harbour_gpu::probe.work.vector_color;
+             }

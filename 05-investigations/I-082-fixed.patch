@@ -1,0 +1,57 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5290,42 +5290,19 @@
+   }
+ 
+   if (is_opening_frame) {
+-    char fused_mode[PROP_VALUE_MAX]{};
+-    const int fused_length = __system_property_get("debug.harbour.fused", fused_mode);
+-    harbour_gpu::probe.fused_mode = !fused_length ? 1 :
+-        fused_length == 1 && fused_mode[0] == '1';
+-    char zwrite[PROP_VALUE_MAX]{};
+-    auto& zp = harbour_gpu::probe;
+-    zp.zplan = __system_property_get("debug.harbour.zwrite", zwrite) == 1 &&
+-        zwrite[0] >= '1' && zwrite[0] <= '3' ? unsigned(zwrite[0]-'0') : 0;
+-    char vector_mode[PROP_VALUE_MAX]{};
+-    zp.vector_mode = __system_property_get("debug.harbour.vector", vector_mode) == 1 &&
+-        vector_mode[0] >= '1' && vector_mode[0] <= '3' && (frame_current_ / 31) % 2
+-        ? unsigned(vector_mode[0] - '0') : 0;
+-    zp.zon = zp.zplan == 3 || (zp.zplan && bool((frame_current_ / 20) & 1) == (zp.zplan == 1));
+-    char depth8[PROP_VALUE_MAX]{};
+-    auto& depth_probe = harbour_gpu::probe;
+-    depth_probe.depth8_plan = __system_property_get("debug.harbour.depth8", depth8) == 1 &&
+-        depth8[0] >= '1' && depth8[0] <= '3' ? unsigned(depth8[0]-'0') : 0;
+-    depth_probe.depth8_on = depth_probe.depth8_plan == 3 ||
+-        (depth_probe.depth8_plan && bool((frame_current_ / 20) & 1) == (depth_probe.depth8_plan == 1));
+-    char image_mode[PROP_VALUE_MAX]{};
+-    const int image_length = __system_property_get("debug.harbour.image", image_mode);
+-    harbour_gpu::probe.direct_mode = !image_length ? 3 :
+-        image_length == 1 &&
+-        image_mode[0] >= '0' && image_mode[0] <= '3' ? unsigned(image_mode[0] - '0') : 0;
++    // I-082 fixed development profile. Keep per-resource safety checks.
++    auto& profile = harbour_gpu::probe;
++    profile.fused_mode = 1;
++    profile.direct_mode = 3;
++    profile.range_mode = 1;
++    profile.rgba_mode = 1;
++    profile.zplan = 3;
++    profile.zon = true;
++    profile.depth8_plan = 3;
++    profile.depth8_on = true;
++    profile.vector_mode = 3;
++    profile.private_indices = false;
+     frame_open_ = true;
+-    char value[PROP_VALUE_MAX]{};
+-    char range_mode[PROP_VALUE_MAX]{};
+-    const int range_length = __system_property_get("debug.harbour.range", range_mode);
+-    harbour_gpu::probe.range_mode = !range_length ? 1 :
+-        range_length == 1 && range_mode[0] >= '0' && range_mode[0] <= '4'
+-            ? unsigned(range_mode[0] - '0') : 0;
+-    char rgba_mode[PROP_VALUE_MAX]{};
+-    const int rgba_length = __system_property_get("debug.harbour.rgba", rgba_mode);
+-    harbour_gpu::probe.rgba_mode = rgba_length == 1 && rgba_mode[0] == '1';
+-    harbour_gpu::probe.private_indices =
+-        __system_property_get("debug.harbour.index", value) == 1 && value[0] == '1';
+     frame_used_async_placeholder_pipeline_ = false;
+ 
+     // Reset bindings that depend on transient data.

@@ -327,7 +327,7 @@ public class MainActivity extends SDLActivity {
                 .setTitle("What went wrong?")
                 .setItems(issues,(dialog,j)->new android.app.AlertDialog.Builder(this)
                     .setTitle("Save performance report?")
-                    .setMessage(scenes[i]+" / "+issues[j]+"\n\nStores recent FPS, GPU, CPU and handoff samples and device details locally. Game progress is unchanged.")
+                    .setMessage(scenes[i]+" / "+issues[j]+"\n\nStores recent FPS, GPU, CPU and frame delay samples and device details locally. Game progress is unchanged.")
                     .setNegativeButton("Cancel",null)
                     .setPositiveButton("Save report",(confirm,button)->session.save(scenes[i],issues[j]))
                     .show()).show()).show();

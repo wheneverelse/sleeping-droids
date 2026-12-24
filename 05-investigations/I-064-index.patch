@@ -1,0 +1,26 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -3726,9 +3726,12 @@
+ 
+     // Process primitives.
+     auto& index_probe = harbour_gpu::probe;
++    const bool eligible = pixel_shader &&
++        (pixel_shader->ucode_data_hash() == 0x50134fdf496f9220ULL ||
++         pixel_shader->ucode_data_hash() == 0xcacc0784aa7ebeb3ULL);
+     uint32_t private_bytes = 0;
+     if (!primitive_processor_->Process(primitive_processing_result,
+-            index_probe.private_indices && !memexport_writes_possible ? &private_bytes : nullptr)) {
++            index_probe.private_indices && eligible && !memexport_writes_possible ? &private_bytes : nullptr)) {
+       return draw_fail("primitive_processing");
+     }
+     if (private_bytes) {
+@@ -5310,7 +5313,8 @@
+     const int rgba_length = __system_property_get("debug.harbour.rgba", rgba_mode);
+     harbour_gpu::probe.rgba_mode = rgba_length == 1 && rgba_mode[0] == '1';
+     harbour_gpu::probe.private_indices =
+-        __system_property_get("debug.harbour.index", value) == 1 && value[0] == '1';
++        __system_property_get("debug.harbour.hotindex", value) == 1 && value[0] == '1' &&
++        (frame_current_ / 31) % 2;
+     frame_used_async_placeholder_pipeline_ = false;
+ 
+     // Reset bindings that depend on transient data.

@@ -74,6 +74,241 @@ bash _tools/stage.sh
 if ! git -C "$host" apply --reverse --check "$root/01-launcher/packaging.patch" 2>/dev/null; then
     git -C "$host" apply "$root/01-launcher/packaging.patch"
 fi
+public_patch="$root/02-recomp/public-play.patch"
+if git -C "$runtime" apply --reverse --check "$public_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$public_patch"
+fi
+merge_patch="$root/05-investigations/I-077-merge.patch"
+if git -C "$runtime" apply --reverse --check "$merge_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$merge_patch"
+fi
+fetch_bounds_patch="$root/05-investigations/I-076-fetch.patch"
+if git -C "$runtime" apply --reverse --check "$fetch_bounds_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$fetch_bounds_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_fetch.h"
+packet_patch="$root/05-investigations/I-075-packet.patch"
+if git -C "$runtime" apply --reverse --check "$packet_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$packet_patch"
+fi
+rm -f "$runtime/include/rex/graphics/vulkan/harbour_packet.h"
+overlap_patch="$root/05-investigations/I-074-overlap.patch"
+if git -C "$runtime" apply --reverse --check "$overlap_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$overlap_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_overlap.h"
+late_patch="$root/05-investigations/I-073-late.patch"
+if git -C "$runtime" apply --reverse --check "$late_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$late_patch"
+fi
+screen_patch="$root/05-investigations/I-068-screen.patch"
+if git -C "$runtime" apply --reverse --check "$screen_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$screen_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_screen.h"
+display_patch="$root/05-investigations/I-067-display.patch"
+if git -C "$runtime" apply --reverse --check "$display_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$display_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_display32.h"
+ready_patch="$root/05-investigations/I-065-ready.patch"
+if git -C "$runtime" apply --reverse --check "$ready_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$ready_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_ready.h"
+hotindex_patch="$root/05-investigations/I-064-index.patch"
+if git -C "$runtime" apply --reverse --check "$hotindex_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$hotindex_patch"
+fi
+texcheck_patch="$root/05-investigations/I-062-readback.patch"
+if git -C "$runtime" apply --reverse --check "$texcheck_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$texcheck_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_readback.h" "$runtime/src/graphics/harbour_compare.h"
+gaps_patch="$root/05-investigations/I-088-gaps.patch"
+if git -C "$runtime" apply --reverse --check "$gaps_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$gaps_patch"
+fi
+bridge_patch="$root/05-investigations/I-088-bridge.patch"
+if git -C "$runtime" apply --reverse --check "$bridge_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$bridge_patch"
+fi
+owner_patch="$root/05-investigations/I-088-owner.patch"
+if git -C "$runtime" apply --reverse --check "$owner_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$owner_patch"
+fi
+poll_lock_patch="$root/05-investigations/I-087-lock.patch"
+if git -C "$runtime" apply --reverse --check "$poll_lock_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$poll_lock_patch"
+fi
+poll_patch="$root/05-investigations/I-087-poll.patch"
+if git -C "$runtime" apply --reverse --check "$poll_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$poll_patch"
+fi
+wait_patch="$root/05-investigations/I-057-wait.patch"
+if git -C "$runtime" apply --reverse --check "$wait_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$wait_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_wait.h"
+linear_store_patch="$root/05-investigations/I-090-linear.patch"
+if git -C "$runtime" apply --reverse --check "$linear_store_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$linear_store_patch"
+fi
+increment_patch="$root/05-investigations/I-089-increment.patch"
+if git -C "$runtime" apply --reverse --check "$increment_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$increment_patch"
+fi
+fixed_patch="$root/05-investigations/I-082-fixed.patch"
+if git -C "$runtime" apply --reverse --check "$fixed_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$fixed_patch"
+fi
+vector_patch="$root/05-investigations/I-081-vector.patch"
+if git -C "$runtime" apply --reverse --check "$vector_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$vector_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_vdepth.h" "$runtime/src/graphics/harbour_vcolor.h"
+zwrite_patch="$root/05-investigations/I-056-write.patch"
+if git -C "$runtime" apply --reverse --check "$zwrite_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$zwrite_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_zwrite.h"
+depth8_patch="$root/05-investigations/I-055-depth.patch"
+if git -C "$runtime" apply --reverse --check "$depth8_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$depth8_patch"
+fi
+loads8_patch="$root/05-investigations/I-054-loads.patch"
+watch8_patch="$root/05-investigations/I-033-texture.patch"
+if git -C "$runtime" apply --reverse --check "$loads8_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$loads8_patch"
+    git -C "$runtime" apply --reverse --exclude=src/graphics/vulkan/texture_cache.cpp "$watch8_patch"
+fi
+retry_patch="$root/05-investigations/I-053-retry.patch"
+if git -C "$runtime" apply --reverse --check "$retry_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$retry_patch"
+fi
+resident_patch="$root/05-investigations/I-052-resident.patch"
+if git -C "$runtime" apply --reverse --check "$resident_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$resident_patch"
+fi
+ahead_patch="$root/05-investigations/I-051-ahead.patch"
+if git -C "$runtime" apply --reverse --check "$ahead_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$ahead_patch"
+fi
+breaks_patch="$root/05-investigations/I-050-breaks.patch"
+if git -C "$runtime" apply --reverse --check "$breaks_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$breaks_patch"
+fi
+eight_patch="$root/05-investigations/I-049-eight.patch"
+if git -C "$runtime" apply --reverse --check "$eight_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$eight_patch"
+fi
+hold_patch="$root/05-investigations/I-048-hold.patch"
+if git -C "$runtime" apply --reverse --check "$hold_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$hold_patch"
+fi
+guard_patch="$root/05-investigations/I-059-guard.patch"
+if git -C "$runtime" apply --reverse --check "$guard_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$guard_patch"
+elif git -C "$runtime" apply --reverse --check --include=src/system/xmemory.cpp "$guard_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse --include=src/system/xmemory.cpp "$guard_patch"
+fi
+neighbours_patch="$root/05-investigations/I-058-neighbours.patch"
+if git -C "$runtime" apply --reverse --check "$neighbours_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$neighbours_patch"
+fi
+alias_patch="$root/05-investigations/I-048-alias.patch"
+if git -C "$runtime" apply --reverse --check "$alias_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$alias_patch"
+fi
+focus_patch="$root/05-investigations/I-047-focus.patch"
+if git -C "$runtime" apply --reverse --check "$focus_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$focus_patch"
+fi
+page_patch="$root/05-investigations/I-044-device.patch"
+if git -C "$runtime" apply --reverse --check "$page_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$page_patch"
+fi
+range_patch="$root/05-investigations/I-043-range.patch"
+if git -C "$runtime" apply --reverse --check "$range_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$range_patch"
+fi
+draw_patch="$root/05-investigations/I-041-draw.patch"
+if git -C "$runtime" apply --reverse --check "$draw_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$draw_patch"
+fi
+play_patch="$root/05-investigations/I-038-play.patch"
+if git -C "$runtime" apply --reverse --check "$play_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$play_patch"
+fi
+multi_patch="$root/05-investigations/I-040-multi.patch"
+if git -C "$runtime" apply --reverse --check "$multi_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$multi_patch"
+fi
+rgba_patch="$root/05-investigations/I-039-rgba8.patch"
+if git -C "$runtime" apply --reverse --check "$rgba_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$rgba_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_rgba.h"
+fused_patch="$root/05-investigations/I-038-fused.patch"
+if git -C "$runtime" apply --reverse --check "$fused_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$fused_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_lighting.h"
+resolve_trace_patch="$root/05-investigations/I-037-resolve.patch"
+if git -C "$runtime" apply --reverse --check "$resolve_trace_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$resolve_trace_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_resolve.h"
+wide_patch="$root/05-investigations/I-036-wide.patch"
+if git -C "$runtime" apply --reverse --check "$wide_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$wide_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_direct64.h"
+direct_patch="$root/05-investigations/I-035-direct.patch"
+if git -C "$runtime" apply --reverse --check "$direct_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$direct_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_direct32.h"
+loader_patch="$root/05-investigations/I-034-loaders.patch"
+if git -C "$runtime" apply --reverse --check "$loader_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$loader_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_loaders.h"
+texture_watch="$root/02-recomp/texture-watch.patch"
+if ! git -C "$runtime" apply --reverse --check "$texture_watch" 2>/dev/null; then
+    git -C "$runtime" apply "$texture_watch"
+fi
+texture_probe="$root/05-investigations/I-033-texture.patch"
+if git -C "$runtime" apply --reverse --check "$texture_probe" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$texture_probe"
+fi
+rm -f "$runtime/src/graphics/harbour_texture.h"
+gap_patch="$root/05-investigations/I-032-gaps.patch"
+if git -C "$runtime" apply --reverse --check "$gap_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$gap_patch"
+fi
+index_patch="$root/05-investigations/I-030-index.patch"
+if git -C "$runtime" apply --reverse --check "$index_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$index_patch"
+fi
+origins_patch="$root/05-investigations/I-026-origins.patch"
+if git -C "$runtime" apply --reverse --check "$origins_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$origins_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_origins.h"
+route_patch="$root/05-investigations/I-027-route.patch"
+if git -C "$runtime" apply --reverse --check "$route_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$route_patch"
+fi
+linear_patch="$root/05-investigations/I-025-linear.patch"
+if git -C "$runtime" apply --reverse --check "$linear_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$linear_patch"
+fi
+sign_patch="$root/05-investigations/I-024-signs.patch"
+if git -C "$runtime" apply --reverse --check "$sign_patch" 2>/dev/null; then
+    git -C "$runtime" apply --reverse "$sign_patch"
+fi
+rm -f "$runtime/src/graphics/harbour_signs.h"
 shader_patch="$root/05-investigations/I-023-shader.patch"
 if git -C "$runtime" apply --reverse --check "$shader_patch" 2>/dev/null; then
     git -C "$runtime" apply --reverse "$shader_patch"
@@ -144,8 +379,7 @@ if ! git -C "$runtime" apply --reverse --check "$root/02-recomp/pacing.patch" 2>
     git -C "$runtime" apply "$root/02-recomp/pacing.patch"
 fi
 git -C "$runtime" apply "$default_cap"
-# A diagnostic APK tests exactly one candidate. A normal rebuild always
-# removes the candidate and returns tracing to the Android property.
+# Diagnostic variants are opt-in. A normal rebuild removes all experiments.
 bench=${HARBOUR_BENCH:-}
 bash _tools/driver_inputs.sh
 driver_dir="$root/.local/driver-lab/loader"
@@ -153,6 +387,137 @@ use_driver=0
 use_slices=0
 use_passmap=0
 use_area=0
+use_linear=0
+use_index=0
+use_wait=0
+if [[ "$bench" == waitplay ]]; then use_wait=1; bench=zwriteplay; fi
+use_texcheck=0
+if [[ "$bench" == texcheckplay ]]; then use_texcheck=1; bench=nineplay; fi
+use_merge=0
+if [[ "$bench" == mergeplay ]]; then use_merge=1; bench=fetchboundsplay; fi
+use_fetch_bounds=0
+if [[ "$bench" == fetchboundsplay ]]; then use_fetch_bounds=1; bench=packetplay; fi
+use_packet=0
+if [[ "$bench" == packetplay ]]; then use_packet=1; bench=overlapplay; fi
+use_overlap=0
+if [[ "$bench" == overlapplay ]]; then use_overlap=1; bench=lateplay; fi
+use_late=0
+if [[ "$bench" == lateplay ]]; then use_late=1; bench=rank9play; fi
+use_seven=0
+if [[ "$bench" == rank7play ]]; then use_seven=1; bench=rank9play; fi
+use_rank9=0
+if [[ "$bench" == rank9play ]]; then use_rank9=1; bench=nineplay; fi
+use_nine=0
+if [[ "$bench" == nineplay ]]; then use_nine=1; bench=zwriteplay; fi
+use_poll=0
+if [[ "$bench" == odinpoll ]]; then use_poll=1; use_wait=1; bench=odinplay; fi
+use_place=0
+if [[ "$bench" == odinresponse ]]; then use_place=2; bench=odinplay; fi
+if [[ "$bench" == odinplace ]]; then use_place=1; bench=odinplay; fi
+use_fixed_guard=0
+if [[ "$bench" == odinwatch ]]; then use_fixed_guard=1; bench=odinplay; fi
+use_linear_store=0
+if [[ "$bench" == odinlinear ]]; then use_linear_store=1; bench=odinincrement; fi
+use_increment=0
+if [[ "$bench" == odinincrement ]]; then use_increment=1; bench=odinplay; fi
+use_public=0
+if [[ "$bench" == publicplay ]]; then use_public=1; bench=odinplay; fi
+use_fixed=0
+if [[ "$bench" == odinplay ]]; then use_fixed=1; bench=vectorplay; fi
+use_vector=0
+if [[ "$bench" == vectorplay ]]; then use_vector=1; bench=zwriteplay; fi
+use_zwrite=0
+if [[ "$bench" == zwriteplay ]]; then use_zwrite=1; bench=depth8play; fi
+use_depth8=0
+if [[ "$bench" == depth8play ]]; then use_depth8=1; bench=loads8play; fi
+use_loads8=0
+if [[ "$bench" == loads8play ]]; then use_loads8=1; bench=eightplay; fi
+use_retry=0
+if [[ "$bench" == retryplay ]]; then use_retry=1; bench=breaksplay; fi
+use_resident=0
+if [[ "$bench" == residentplay ]]; then use_resident=1; bench=breaksplay; fi
+use_ahead=0
+if [[ "$bench" == aheadplay ]]; then use_ahead=1; bench=breaksplay; fi
+use_ready=0
+if [[ "$bench" == readyindexplay ]]; then use_ready=1; bench=hotindexplay; fi
+use_hotindex=0
+if [[ "$bench" == hotindexplay ]]; then use_hotindex=1; bench=edgesplay; fi
+use_screen=0
+if [[ "$bench" == screenplay ]]; then use_screen=1; bench=displayplay; fi
+use_display=0
+if [[ "$bench" == displayplay ]]; then use_display=1; bench=edgesplay; fi
+use_edges=0
+if [[ "$bench" == edgesplay ]]; then use_edges=1; bench=breaksplay; fi
+use_breaks=0
+if [[ "$bench" == breaksplay ]]; then use_breaks=1; bench=eightplay; fi
+use_eight=0
+if [[ "$bench" == eightplay ]]; then use_eight=1; bench=focusplay; fi
+use_hold=0
+if [[ "$bench" == holdplay ]]; then use_hold=1; bench=aliasplay; fi
+use_guard_lite=0
+if [[ "$bench" == guardliteplay ]]; then use_guard_lite=1; bench=guardplay; fi
+use_guard=0
+if [[ "$bench" == guardplay ]]; then use_guard=1; bench=neighboursplay; fi
+use_neighbours=0
+if [[ "$bench" == neighboursplay ]]; then use_neighbours=1; bench=aliasplay; fi
+use_alias=0
+if [[ "$use_fixed_guard" == 1 ]]; then
+    use_alias=1; use_neighbours=1; use_guard=1; use_guard_lite=1
+fi
+if [[ "$bench" == aliasplay ]]; then use_alias=1; bench=focusplay; fi
+use_focus=0
+if [[ "$bench" == focusplay ]]; then use_focus=1; bench=pageplay; fi
+use_pages=0
+if [[ "$bench" == pageplay ]]; then use_pages=1; bench=rangeplay; fi
+use_range=0
+if [[ "$bench" == rangeplay ]]; then use_range=1; bench=multiplay; fi
+use_draw=0
+if [[ "$bench" == drawplay ]]; then use_draw=1; bench=multiplay; fi
+use_multi=0
+if [[ "$bench" == multiplay ]]; then use_multi=1; bench=rgbaplay; fi
+use_rgba=0
+if [[ "$bench" == rgbaplay ]]; then use_rgba=1; bench=fusedplay; fi
+use_play=0
+if [[ "$bench" == fusedplay ]]; then use_play=1; bench=fused30; fi
+use_fused=0
+if [[ "$bench" == fused30 ]]; then use_fused=1; bench=wide30; fi
+use_resolve_trace=0
+if [[ "$bench" == resolve30 ]]; then use_resolve_trace=1; bench=wide30; fi
+use_wide_image=0
+if [[ "$bench" == wide30 ]]; then use_wide_image=1; bench=direct30; fi
+use_direct_image=0
+if [[ "$bench" == direct30 ]]; then use_direct_image=1; bench=gaps30; fi
+use_loaders=0
+if [[ "$bench" == loader30 ]]; then use_loaders=1; bench=gaps30; fi
+use_texture_probe=0
+if [[ "$bench" == texture30 ]]; then use_texture_probe=1; bench=gaps30; fi
+use_gaps=0
+if [[ "$bench" == gaps30 ]]; then use_gaps=1; bench=matrix30; fi
+use_matrix=0
+if [[ "$bench" == matrix30 ]]; then
+    use_matrix=1
+    use_slices=1
+    use_passmap=1
+    bench=index30
+fi
+if [[ "$bench" == index30 ]]; then use_index=1; bench=route30; fi
+use_origins=0
+if [[ "$bench" == origins30 ]]; then use_origins=1; bench=route30; fi
+use_route=0
+if [[ "$bench" == route30 ]]; then
+    use_linear=1
+    use_route=1
+    bench=gpu30
+fi
+if [[ "$bench" == linear30 ]]; then
+    use_linear=1
+    bench=passmap30
+fi
+use_signs=0
+if [[ "$bench" == signs30 ]]; then
+    use_signs=1
+    bench=passmap30
+fi
 if [[ "$bench" == shaderdump30 || "$bench" == shaderopt30 ]]; then
     if [[ "$bench" == shaderdump30 ]]; then
         cp "$root/05-investigations/I-023-dump.h" "$runtime/src/graphics/harbour_shader.h"
@@ -277,6 +642,8 @@ if [[ "$bench" == check30 ]]; then
     host_variant=cap30
     bench=""
 fi
+# Manual development sessions use the launcher choice, including the 30 FPS default.
+if [[ "$use_play" == 1 ]]; then host_variant=""; fi
 for variant in sample cap30; do
     candidate="$root/05-investigations/I-007-$variant.patch"
     if git -C "$host" apply --reverse --check "$candidate" 2>/dev/null; then
@@ -357,6 +724,7 @@ if [[ "$use_narrow" == 1 ]]; then git -C "$runtime" apply "$narrow"; fi
 if [[ "$use_area" == 1 ]]; then git -C "$runtime" apply "$area_patch"; fi
 header="$runtime/src/graphics/harbour_cost.h"
 {
+    if [[ "$use_public" == 1 ]]; then echo '#define HARBOUR_PUBLIC 1'; fi
     printf '#define HARBOUR_BENCH "%s"\n' "$bench"
     if [[ "$use_detail" == 1 ]]; then echo '#define HARBOUR_SUBMIT 1'; fi
     cat "$root/02-recomp/src/harbour_cost.h"
@@ -371,6 +739,265 @@ if [[ "$use_driver" == 1 ]]; then
     git -C "$runtime" apply "$driver_sdk"
 fi
 git -C "$runtime" apply "$readout"
+if [[ "$use_index" == 1 ]]; then
+    {
+        echo '#define HARBOUR_INDEX 1'
+        if [[ "$use_matrix" == 1 ]]; then
+            echo '#define HARBOUR_PASSMAP 1'
+            echo '#define HARBOUR_SLICES 1'
+            echo '#define HARBOUR_MATRIX 1'
+            if [[ "$use_pages" == 1 ]]; then echo '#define HARBOUR_PAGES 1'; fi
+            if [[ "$use_range" == 1 ]]; then echo '#define HARBOUR_RANGE 1'; fi
+            if [[ "$use_draw" == 1 ]]; then echo '#define HARBOUR_DRAW_CPU 1'; fi
+            if [[ "$use_multi" == 1 ]]; then echo '#define HARBOUR_MULTI 1'; fi
+            if [[ "$use_rgba" == 1 ]]; then echo '#define HARBOUR_RGBA 1'; fi
+            if [[ "$use_fused" == 1 ]]; then echo '#define HARBOUR_FUSED 1'; fi
+            if [[ "$use_wide_image" == 1 ]]; then echo '#define HARBOUR_WIDE_IMAGE 1'; fi
+            if [[ "$use_direct_image" == 1 ]]; then echo '#define HARBOUR_DIRECT_IMAGE 1'; fi
+            if [[ "$use_loaders" == 1 ]]; then echo '#define HARBOUR_LOADERS 1'; fi
+            if [[ "$use_texture_probe" == 1 || "$use_loads8" == 1 ]]; then echo '#define HARBOUR_TEXTURE 1'; fi
+            if [[ "$use_merge" == 1 ]]; then echo '#define HARBOUR_MERGE 1'; fi
+            if [[ "$use_fetch_bounds" == 1 ]]; then echo '#define HARBOUR_FETCH_BOUNDS 1'; fi
+            if [[ "$use_packet" == 1 ]]; then echo '#define HARBOUR_PACKET 1'; fi
+            if [[ "$use_overlap" == 1 ]]; then echo '#define HARBOUR_OVERLAP 1'; fi
+            if [[ "$use_late" == 1 ]]; then echo '#define HARBOUR_LATE 1'; fi
+            if [[ "$use_rank9" == 1 ]]; then echo '#define HARBOUR_RANK9 1'; fi
+            if [[ "$use_poll" == 1 ]]; then echo '#define HARBOUR_POLL 1'; fi
+            if [[ "$use_place" == 2 ]]; then
+                echo '#define HARBOUR_PLACE 1'
+                cat "$root/05-investigations/I-091-response.h"
+            elif [[ "$use_place" == 1 ]]; then
+                echo '#define HARBOUR_PLACE 1'
+                cat "$root/05-investigations/I-086-placement.h"
+            fi
+            if [[ "$use_fixed" == 1 ]]; then echo '#define HARBOUR_FIXED_PLAY 1'; fi
+            if [[ "$use_linear_store" == 1 ]]; then echo '#define HARBOUR_LINEAR_STORE 1'; fi
+            if [[ "$use_vector" == 1 ]]; then echo '#define HARBOUR_VECTOR 1'; fi
+            if [[ "$use_seven" == 1 ]]; then echo '#define HARBOUR_SEVEN 1'; fi
+            if [[ "$use_nine" == 1 ]]; then echo '#define HARBOUR_NINE 1'; fi
+            if [[ "$use_wait" == 1 ]]; then echo '#define HARBOUR_WAIT 1'; fi
+            if [[ "$use_depth8" == 1 ]]; then echo '#define HARBOUR_DEPTH8 1'; fi
+            if [[ "$use_retry" == 1 ]]; then echo '#define HARBOUR_RETRY 1'; fi
+            if [[ "$use_resident" == 1 ]]; then echo '#define HARBOUR_RESIDENT 1'; fi
+            if [[ "$use_ahead" == 1 ]]; then echo '#define HARBOUR_AHEAD 1'; fi
+            if [[ "$use_ready" == 1 ]]; then echo '#define HARBOUR_READY_INDEX 1'; fi
+            if [[ "$use_screen" == 1 ]]; then echo '#define HARBOUR_SCREEN 1'; fi
+            if [[ "$use_display" == 1 ]]; then echo '#define HARBOUR_DISPLAY 1'; fi
+            if [[ "$use_edges" == 1 ]]; then echo '#define HARBOUR_EDGES 1'; fi
+            if [[ "$use_breaks" == 1 ]]; then echo '#define HARBOUR_BREAKS 1'; fi
+            if [[ "$use_alias" == 1 ]]; then echo '#define HARBOUR_ALIAS 1'; fi
+            if [[ "$use_focus" == 1 ]]; then echo '#define HARBOUR_FOCUS 1'
+            elif [[ "$use_gaps" == 1 ]]; then echo '#define HARBOUR_GAPS 1'; fi
+        fi
+        cat "$root/05-investigations/I-011-gpu.h"
+    } > "$runtime/src/graphics/harbour_gpu.h"
+    git -C "$runtime" apply "$index_patch"
+    if [[ "$use_gaps" == 1 ]]; then
+        if [[ "$use_focus" == 0 ]]; then
+            cp "$root/05-investigations/I-032-gaps.h" "$runtime/src/graphics/harbour_pairs.h"
+            git -C "$runtime" apply "$gap_patch"
+        fi
+        if [[ "$use_loaders" == 1 ]]; then
+            python3 -B _tools/generate_texture_loaders.py \
+                "$ANDROID_HOME/ndk/28.2.13676358/shader-tools/darwin-x86_64" \
+                "$runtime/src/graphics/harbour_loaders.h"
+            git -C "$runtime" apply "$loader_patch"
+        fi
+        if [[ "$use_direct_image" == 1 ]]; then
+            python3 -B _tools/generate_direct_loader.py \
+                "$ANDROID_HOME/ndk/28.2.13676358/shader-tools/darwin-x86_64" \
+                "$runtime/src/graphics/harbour_direct32.h"
+            git -C "$runtime" apply "$direct_patch"
+            if [[ "$use_wide_image" == 1 ]]; then
+                python3 -B _tools/generate_direct64.py \
+                    "$ANDROID_HOME/ndk/28.2.13676358/shader-tools/darwin-x86_64" \
+                    "$runtime/src/graphics/harbour_direct64.h"
+                git -C "$runtime" apply "$wide_patch"
+                if [[ "$use_fused" == 1 ]]; then
+                    shader_tools="$ANDROID_HOME/ndk/28.2.13676358/shader-tools/darwin-x86_64"
+                    build_resolve_shader() {
+                        local source="$1" name="$2" binary="$root/.local/$2.spv"
+                        shift 2
+                        "$shader_tools/glslc" --target-env=vulkan1.0 -O "$@" \
+                            "$root/05-investigations/$source" -o "$binary"
+                        "$shader_tools/spirv-val" --target-env vulkan1.0 "$binary"
+                        python3 - "$binary" "$name" >"$runtime/src/graphics/harbour_$name.h" <<'PYSHADER'
+import struct, sys
+from pathlib import Path
+print("#pragma once")
+print("#include <stdint.h>")
+print("inline constexpr uint32_t harbour_" + sys.argv[2] + "[] = {")
+for word, in struct.iter_unpack("<I", Path(sys.argv[1]).read_bytes()):
+    print(f"  0x{word:08x},")
+print("};")
+PYSHADER
+                    }
+                    build_resolve_shader I-038-lighting.comp lighting
+                    git -C "$runtime" apply "$fused_patch"
+                    if [[ "$use_rgba" == 1 ]]; then
+                        git -C "$runtime" apply "$rgba_patch"
+                        if [[ "$use_multi" == 1 ]]; then
+                            build_resolve_shader I-039-rgba8.comp rgba -DHARBOUR_MULTI
+                            git -C "$runtime" apply "$multi_patch"
+                        else
+                            build_resolve_shader I-039-rgba8.comp rgba
+                        fi
+                    fi
+                fi
+                if [[ "$use_resolve_trace" == 1 ]]; then
+                    cp "$root/05-investigations/I-037-resolve.h" "$runtime/src/graphics/harbour_resolve.h"
+                    git -C "$runtime" apply "$resolve_trace_patch"
+                fi
+            fi
+        fi
+        if [[ "$use_texture_probe" == 1 ]]; then
+            cp "$root/05-investigations/I-033-texture.h" "$runtime/src/graphics/harbour_texture.h"
+            git -C "$runtime" apply "$texture_probe"
+        fi
+    fi
+fi
+if [[ "$use_origins" == 1 ]]; then
+    cp "$root/05-investigations/I-026-origins.h" "$runtime/src/graphics/harbour_origins.h"
+    { echo '#define HARBOUR_ORIGINS 1'; cat "$root/05-investigations/I-011-gpu.h"; } > "$runtime/src/graphics/harbour_gpu.h"
+    git -C "$runtime" apply "$origins_patch"
+fi
+if [[ "$use_route" == 1 && "$use_public" == 0 ]]; then git -C "$runtime" apply "$route_patch"; fi
+if [[ "$use_linear" == 1 ]]; then git -C "$runtime" apply "$linear_patch"; fi
+if [[ "$use_play" == 1 ]]; then git -C "$runtime" apply "$play_patch"; fi
+if [[ "$use_range" == 1 ]]; then git -C "$runtime" apply "$range_patch"; fi
+if [[ "$use_pages" == 1 ]]; then git -C "$runtime" apply "$page_patch"; fi
+if [[ "$use_focus" == 1 ]]; then git -C "$runtime" apply "$focus_patch"; fi
+if [[ "$use_eight" == 1 ]]; then
+    cp "$root/05-investigations/I-049-eight.h" "$runtime/src/graphics/harbour_pairs.h"
+    git -C "$runtime" apply "$eight_patch"
+    if [[ "$use_loads8" == 1 ]]; then
+        cp "$root/05-investigations/I-033-texture.h" "$runtime/src/graphics/harbour_texture.h"
+        cp "$root/05-investigations/I-054-loads.h" "$runtime/src/graphics/harbour_loads.h"
+        git -C "$runtime" apply --exclude=src/graphics/vulkan/texture_cache.cpp "$watch8_patch"
+        git -C "$runtime" apply "$loads8_patch"
+        if [[ "$use_depth8" == 1 ]]; then
+            python3 -B _tools/generate_direct_loader.py --depth \
+                "$ANDROID_HOME/ndk/28.2.13676358/shader-tools/darwin-x86_64" \
+                "$runtime/src/graphics/harbour_direct_depth.h"
+            git -C "$runtime" apply "$depth8_patch"
+            if [[ "$use_zwrite" == 1 ]]; then
+                build_resolve_shader I-056-depth.comp zwrite
+                git -C "$runtime" apply "$zwrite_patch"
+                if [[ "$use_vector" == 1 ]]; then
+                    build_resolve_shader I-039-rgba8.comp vcolor -DHARBOUR_MULTI -DHARBOUR_VECTOR
+                    build_resolve_shader I-056-depth.comp vdepth -DHARBOUR_VECTOR
+                    git -C "$runtime" apply "$vector_patch"
+                    if [[ "$use_fixed" == 1 ]]; then
+                        git -C "$runtime" apply "$fixed_patch"
+                        if [[ "$use_increment" == 1 ]]; then
+                            git -C "$runtime" apply "$increment_patch"
+                            if [[ "$use_linear_store" == 1 ]]; then
+                                build_resolve_shader I-039-rgba8.comp lcolor -DHARBOUR_MULTI -DHARBOUR_VECTOR -DHARBOUR_LINEAR_STORE
+                                build_resolve_shader I-056-depth.comp ldepth -DHARBOUR_VECTOR -DHARBOUR_LINEAR_STORE
+                                git -C "$runtime" apply "$linear_store_patch"
+                            fi
+                        fi
+                    fi
+                fi
+                if [[ "$use_texcheck" == 1 ]]; then
+                    cp "$root/05-investigations/I-062-compare.h" "$runtime/src/graphics/harbour_compare.h"
+                    cp "$root/05-investigations/I-062-readback.h" "$runtime/src/graphics/harbour_readback.h"
+                    git -C "$runtime" apply "$texcheck_patch"
+                fi
+                if [[ "$use_wait" == 1 ]]; then
+                    cp "$root/05-investigations/I-057-wait.h" "$runtime/src/graphics/harbour_wait.h"
+                    git -C "$runtime" apply "$wait_patch"
+                    if [[ "$use_poll" == 1 ]]; then
+                        # The packet processor includes this header without harbour_gpu.h.
+                        # Give every translation unit the same inline policy and counters.
+                        { echo '#define HARBOUR_POLL 1'
+                          cat "$root/05-investigations/I-057-wait.h" "$root/05-investigations/I-087-poll.h"
+                        } > "$runtime/src/graphics/harbour_wait.h"
+                        git -C "$runtime" apply "$poll_patch"
+                        git -C "$runtime" apply "$poll_lock_patch"
+                        cp "$root/05-investigations/I-088-owner.h" "$runtime/src/harbour_owner.h"
+                        git -C "$runtime" apply "$owner_patch"
+                        git -C "$runtime" apply "$bridge_patch"
+                        git -C "$runtime" apply "$gaps_patch"
+                    fi
+                fi
+            fi
+        fi
+    fi
+    if [[ "$use_late" == 1 ]]; then
+        cp "$root/05-investigations/I-065-ready.h" "$runtime/src/graphics/harbour_ready.h"
+        git -C "$runtime" apply "$late_patch"
+        if [[ "$use_overlap" == 1 ]]; then
+            cp "$root/05-investigations/I-074-overlap.h" "$runtime/src/graphics/harbour_overlap.h"
+            git -C "$runtime" apply "$overlap_patch"
+            if [[ "$use_packet" == 1 ]]; then
+                cp "$root/05-investigations/I-075-packet.h" "$runtime/include/rex/graphics/vulkan/harbour_packet.h"
+                git -C "$runtime" apply "$packet_patch"
+                if [[ "$use_fetch_bounds" == 1 ]]; then
+                    cp "$root/05-investigations/I-076-fetch.h" "$runtime/src/graphics/harbour_fetch.h"
+                    git -C "$runtime" apply "$fetch_bounds_patch"
+                    if [[ "$use_merge" == 1 ]]; then
+                        { echo '#define HARBOUR_MERGE_STREAM 1'; cat "$root/05-investigations/I-075-packet.h"; } > "$runtime/include/rex/graphics/vulkan/harbour_packet.h"
+                        git -C "$runtime" apply "$merge_patch"
+                    fi
+                fi
+            fi
+        fi
+    fi
+    if [[ "$use_breaks" == 1 ]]; then
+        cp "$root/05-investigations/I-050-breaks.h" "$runtime/src/graphics/harbour_breaks.h"
+        git -C "$runtime" apply "$breaks_patch"
+        if [[ "$use_edges" == 1 ]]; then
+            if [[ "$use_hotindex" == 1 ]]; then git -C "$runtime" apply "$hotindex_patch"; fi
+            if [[ "$use_ready" == 1 ]]; then
+                cp "$root/05-investigations/I-065-ready.h" "$runtime/src/graphics/harbour_ready.h"
+                git -C "$runtime" apply "$ready_patch"
+            fi
+            if [[ "$use_display" == 1 ]]; then
+                python3 -B _tools/generate_direct_loader.py --display "$shader_tools" "$runtime/src/graphics/harbour_display32.h"
+                git -C "$runtime" apply "$display_patch"
+                if [[ "$use_screen" == 1 ]]; then
+                    build_resolve_shader I-039-rgba8.comp screen -DHARBOUR_MULTI -DHARBOUR_DISPLAY_WRITE
+                    git -C "$runtime" apply "$screen_patch"
+                fi
+            fi
+            cp "$root/05-investigations/I-063-pairs.h" "$runtime/src/graphics/harbour_pairs.h"
+        fi
+        if [[ "$use_retry" == 1 ]]; then git -C "$runtime" apply "$retry_patch"; fi
+        if [[ "$use_resident" == 1 ]]; then
+            cp "$root/05-investigations/I-052-resident.h" "$runtime/include/rex/graphics/harbour_resident.h"
+            git -C "$runtime" apply "$resident_patch"
+        fi
+        if [[ "$use_ahead" == 1 ]]; then
+            cp "$root/05-investigations/I-051-ahead.h" "$runtime/src/graphics/harbour_ahead.h"
+            git -C "$runtime" apply "$ahead_patch"
+        fi
+    fi
+fi
+if [[ "$use_alias" == 1 ]]; then
+    if [[ "$use_neighbours" == 1 ]]; then
+        { if [[ "$use_fixed_guard" == 1 ]]; then echo '#define HARBOUR_FIXED_GUARD 1'; fi
+          if [[ "$use_guard_lite" == 1 ]]; then echo '#define HARBOUR_GUARD_LITE 1'; fi
+          if [[ "$use_guard" == 1 ]]; then echo '#define HARBOUR_GUARD 1'; fi
+          echo '#define HARBOUR_NEIGHBOURS 1'; cat "$root/05-investigations/I-048-alias.h"; } > "$runtime/src/harbour_alias.h"
+    else
+        cp "$root/05-investigations/I-048-alias.h" "$runtime/src/harbour_alias.h"
+    fi
+    git -C "$runtime" apply "$alias_patch"
+    if [[ "$use_neighbours" == 1 ]]; then git -C "$runtime" apply "$neighbours_patch"; fi
+    if [[ "$use_fixed_guard" == 1 ]]; then
+        git -C "$runtime" apply --include=src/system/xmemory.cpp "$guard_patch"
+    elif [[ "$use_guard" == 1 ]]; then
+        git -C "$runtime" apply "$guard_patch"
+    fi
+    if [[ "$use_hold" == 1 ]]; then git -C "$runtime" apply "$hold_patch"; fi
+fi
+if [[ "$use_draw" == 1 ]]; then git -C "$runtime" apply "$draw_patch"; fi
+if [[ "$use_signs" == 1 ]]; then
+    cp "$root/05-investigations/I-024-signs.h" "$runtime/src/graphics/harbour_signs.h"
+    git -C "$runtime" apply "$sign_patch"
+fi
+if [[ "$use_public" == 1 ]]; then git -C "$runtime" apply "$public_patch"; fi
 ndk=$ANDROID_HOME/ndk/28.2.13676358
 cmake -G Ninja -S .local/host/android/app/src/main/cpp -B .local/arm64 \
  -DCMAKE_TOOLCHAIN_FILE="$ndk"/build/cmake/android.toolchain.cmake \
@@ -398,7 +1025,7 @@ cp .local/arm64/libmain.so "$libs/"
 cp "$runtime/out/android-arm64/librexruntime.so" "$runtime/out/android-arm64/librexgpu-xenos.so" "$libs/"
 cp "$ndk/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$libs/"
 cd "$android"
-bash gradlew --max-workers=8 -PrexVersionName=0.0.1 -PrexVersionCode=1 -PrexName=harbour -PrexTitle="Sleeping Dogs" -PrexTitleId=53510811 \
+bash gradlew --max-workers=8 -PrexVersionName=0.0.2 -PrexVersionCode=2 -PrexName=harbour -PrexTitle="Sleeping Dogs" -PrexTitleId=53510811 \
     -PrexPortDir="$root/02-recomp" -PrexSdkDir="$runtime" :app:assembleRelease
 variant=managed
 if [[ "$use_driver" == 1 ]]; then variant=driverpass30; fi

@@ -1,0 +1,53 @@
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include "../harbour_alias.h"
++thread_local harbour_alias::Group* harbour_alias::active = nullptr;
+ #include <algorithm>
+ #include <cstring>
+ #include <utility>
+@@ -2151,7 +2153,15 @@
+                                                : rex::memory::PageAccess::kReadOnly;
+   uint8_t* protect_base = membase_ + heap_base_;
+   uint32_t protect_system_page_first = UINT32_MAX;
++  auto* group = harbour_alias::active;
++  auto* counts = group ? &group->heaps[heap_base_ == 0xA0000000 ? 0 :
++                                       heap_base_ == 0xC0000000 ? 1 : 2] : nullptr;
++  const auto start_lock = counts ? harbour_alias::now() : 0;
+   auto global_lock = global_critical_region_.Acquire();
++  if (counts) {
++    counts->lock += harbour_alias::now() - start_lock;
++    ++counts->visits;
++  }
+   for (uint32_t i = system_page_first; i <= system_page_last; ++i) {
+     // Check if need to enable callbacks for the page and raise its protection.
+     //
+@@ -2210,6 +2220,7 @@
+       }
+     } else {
+       if (protect_system_page_first != UINT32_MAX) {
++        harbour_alias::Protect timer(counts);
+         rex::memory::Protect(protect_base + protect_system_page_first * system_page_size_,
+                              (i - protect_system_page_first) * system_page_size_, protect_access);
+         protect_system_page_first = UINT32_MAX;
+@@ -2217,6 +2228,7 @@
+     }
+   }
+   if (protect_system_page_first != UINT32_MAX) {
++    harbour_alias::Protect timer(counts);
+     rex::memory::Protect(protect_base + protect_system_page_first * system_page_size_,
+                          (system_page_last + 1 - protect_system_page_first) * system_page_size_,
+                          protect_access);
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -355,6 +355,7 @@
+   }
+ 
+   if (memory_invalidation_callback_handle_) {
++    harbour_alias::Scope alias_scope(harbour_gpu::probe.work.alias);
+     harbour_gpu::Wall watch_span(harbour_gpu::probe.work.watch_wall);
+     memory().EnablePhysicalMemoryAccessCallbacks(
+         valid_page_first << page_size_log2_,

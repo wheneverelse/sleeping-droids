@@ -1,0 +1,65 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4059,6 +4059,7 @@
+   }
+ 
+   auto& late_work=harbour_gpu::probe.work;
++  late_work.overlap.begin();
+   const auto before_vertex=late_work.uploads;
+   const auto before_bytes=late_work.bytes;
+   // Delay only changed vertex ranges within this draw. No command, index
+@@ -4260,6 +4261,44 @@
+     row.kept+=copied && late_work.passes==before_passes;
+     row.resumed+=late_work.resumed!=before_resumed;
+     row.vertex_bytes+=vertex_bytes;
++    if(late_group>0 && after_vertex!=before_vertex) {
++      auto& screen=late_work.screens[late_group-1];
++      ++screen.uploaded;
++      const auto& trial=late_work.overlap;
++      if(memexport_writes_possible || before_index!=before_vertex ||
++         after_vertex!=late_work.uploads || late_work.passes!=before_passes+1 ||
++         late_work.resumed!=before_resumed+1) ++screen.rejected;
++      else if(trial.batches!=1 || (trial.mask&4)) ++screen.unknown;
++      else if(trial.mask==3) ++screen.both;
++      else if(trial.mask==2) ++screen.index;
++      else if(trial.mask==1) ++screen.vertex;
++      else { ++screen.clear; screen.clear_bytes+=vertex_bytes; }
++    }
++  }
++  // Include in-sync bindings, even if the draw made no memory request.
++  auto& reads=late_work.overlap.reads;
++  ++reads.draws;
++  if(memexport_writes_possible || shader_32bit_index_dma) reads.unknown=true;
++  for(uint32_t i=0;i<rex::countof(constant_map_vertex.vertex_fetch_bitmap);++i) {
++    uint32_t bits=constant_map_vertex.vertex_fetch_bitmap[i], bit;
++    while(rex::bit_scan_forward(bits,&bit)) {
++      bits&=bits-1;
++      auto fetch=regs.GetVertexFetch(32*i+bit);
++      if(fetch.type!=xenos::FetchConstantType::kVertex) reads.unknown=true;
++      else reads.add(uint64_t(fetch.address)<<2,uint64_t(fetch.size)<<2);
++    }
++  }
++  using OverlapIndex=PrimitiveProcessor::ProcessedIndexBufferType;
++  switch(primitive_processing_result.index_buffer_type) {
++    case OverlapIndex::kGuestDMA:
++      reads.add(primitive_processing_result.guest_index_base,
++          uint64_t(primitive_processing_result.host_draw_vertex_count)*
++          (primitive_processing_result.host_index_format==xenos::IndexFormat::kInt16 ? 2 : 4),true);
++      break;
++    case OverlapIndex::kHostConverted:
++    case OverlapIndex::kHostBuiltinForAuto:
++    case OverlapIndex::kNone: break;
++    default: reads.unknown=true; break;
+   }
+   // Draw.
+   if (primitive_processing_result.index_buffer_type ==
+--- a/src/graphics/vulkan/shared_memory.cpp
++++ b/src/graphics/vulkan/shared_memory.cpp
+@@ -275,6 +275,7 @@
+     return true;
+   }
+   auto& work = harbour_gpu::probe.work;
++  work.overlap.upload(upload_page_ranges,page_size_log2());
+   unsigned before = work.passes;
+   // upload_page_ranges are sorted, use them to determine the range for the
+   // ordering barrier.

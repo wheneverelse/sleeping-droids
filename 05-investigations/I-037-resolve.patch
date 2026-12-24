@@ -1,0 +1,105 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -14,4 +14,5 @@
+ #include <algorithm>
+ #include <array>
++#include "../harbour_resolve.h"
+ #include <atomic>
+ #include <cstdint>
+@@ -5256,4 +5257,7 @@
+ 
+   if (is_opening_frame) {
++    char resolve_trace[PROP_VALUE_MAX]{};
++    harbour_resolve::trace.begin(unsigned(frame_current_), frame_current_ % 15 == 0 &&
++        __system_property_get("debug.harbour.trace", resolve_trace) == 1 && resolve_trace[0] == '1');
+     char image_mode[PROP_VALUE_MAX]{};
+     harbour_gpu::probe.direct_mode =
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -10,4 +10,5 @@
+  */
+ 
++#include "../harbour_resolve.h"
+ #include <algorithm>
+ #include "../harbour_gpu.h"
+@@ -1414,4 +1415,6 @@
+         const uint32_t group = wide ? 16 : 32;
+         buf.CmdVkDispatch(4, (width + group - 1) / group, (height + 31) / 32, 1);
++        harbour_resolve::trace.read(base, vulkan_texture.GetGuestBaseSize(), width, height,
++                                   bytes_per_block, c.guest_pitch_aligned);
+         auto& work = harbour_gpu::probe.work;
+         if (wide) ++work.wide_loads;
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -10,4 +10,5 @@
+  */
+ 
++#include "../harbour_resolve.h"
+ #include <algorithm>
+ #include <array>
+@@ -1178,6 +1179,35 @@
+       const draw_util::ResolveCopyShaderInfo& copy_shader_info =
+           draw_util::resolve_copy_shader_info[size_t(copy_shader)];
++      auto& journal = harbour_resolve::trace;
++      unsigned owners = 0, single = 0, owner = 0, prior_write = 0, prior_compute = 0;
++      unsigned resource = 0, pitch = 0, origin = 0, samples = 0, depth = 0;
+       bool direct_resolved = false;
+       if (GetPath() == Path::kHostRenderTargets) {
++        if (journal.active) {
++          uint32_t dump_base, dump_row_length_used, dump_rows, dump_pitch;
++          resolve_info.GetCopyEdramTileSpan(dump_base, dump_row_length_used, dump_rows, dump_pitch);
++          GetResolveCopyRectanglesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
++                                         dump_rectangles_);
++          owners = unsigned(dump_rectangles_.size());
++          if (owners == 1) {
++            const auto& rect = dump_rectangles_.front();
++            const auto* rt = static_cast<const VulkanRenderTarget*>(rect.render_target);
++            const auto key = rt->key();
++            owner = journal.owner(rt);
++            resource = unsigned(key.resource_format);
++            depth = key.is_depth;
++            pitch = key.GetPitchTiles();
++            samples = unsigned(key.msaa_samples);
++            origin = key.base_tiles == dump_base;
++            single = !rect.row_first && !rect.row_first_start && rect.rows == dump_rows &&
++                     rect.row_last_end == dump_row_length_used &&
++                     uint64_t(dump_base) + (dump_rows - 1) * dump_pitch + dump_row_length_used <= 2048;
++            prior_write = (rt->current_access_mask() & (VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
++                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT |
++                VK_ACCESS_TRANSFER_WRITE_BIT)) != 0;
++            prior_compute = rt->current_stage_mask() == VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT &&
++                            rt->current_access_mask() == VK_ACCESS_SHADER_READ_BIT;
++          }
++        }
+         if (REXCVAR_GET(direct_host_resolve)) {
+           direct_resolved =
+@@ -1301,4 +1331,29 @@
+           command_buffer.CmdVkDispatch(0, copy_group_count_x, copy_group_count_y, 1);
+ 
++          if (journal.active) {
++            const auto& src = copy_shader_constants.dest_relative.edram_info;
++            const auto& coord = resolve_info.coordinate_info;
++            const auto& dc = resolve_info.copy_dest_coordinate_info;
++            uint64_t start = resolve_info.copy_dest_extent_start;
++            journal.writes.push_back({resolve_info.copy_dest_base, start,
++                                      start + resolve_info.copy_dest_extent_length});
++            __android_log_print(ANDROID_LOG_ERROR, "HarbourResolve",
++                "write f=%u i=%u shader=%u w=%u h=%u groups=%u owners=%u single=%u owner=%u "
++                "resource=%u depth=%u samples=%u pitch=%u origin=%u priorWrite=%u priorCompute=%u "
++                "src=%u srcPitch=%u srcX=%u srcY=%u dst=%u number=%u bias=%d endian=%u swap=%u "
++                "array=%u dstPitch=%u dstX=%u dstY=%u select=%u size=%u clear=%u scaled=%u",
++                journal.frame, unsigned(journal.writes.size()), unsigned(copy_shader),
++                coord.width_div_8 * 8u, resolve_info.height_div_8 * 8u,
++                copy_group_count_x * copy_group_count_y, owners, single, owner, resource,
++                depth, samples, pitch, origin, prior_write, prior_compute, unsigned(src.format),
++                unsigned(src.pitch_tiles), coord.edram_offset_x_div_8 * 8u, coord.edram_offset_y_div_8 * 8u,
++                unsigned(dest.copy_dest_format), unsigned(dest.copy_dest_number),
++                int(dest.copy_dest_exp_bias), unsigned(dest.copy_dest_endian),
++                unsigned(dest.copy_dest_swap), unsigned(dest.copy_dest_array),
++                dc.pitch_aligned_div_32 * 32u, dc.offset_x_div_8 * 8u, dc.offset_y_div_8 * 8u,
++                unsigned(dc.copy_sample_select), resolve_info.copy_dest_extent_length,
++                unsigned(resolve_info.IsClearingColor() || resolve_info.IsClearingDepth()),
++                unsigned(draw_resolution_scaled));
++          }
+           // Invalidate textures and mark the range as scaled if needed.
+           texture_cache.MarkRangeAsResolved(resolve_info.copy_dest_extent_start,

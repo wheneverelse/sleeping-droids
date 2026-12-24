@@ -1,0 +1,44 @@
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -1358,6 +1358,20 @@
+   uint32_t block_width = guest_format_info->block_width;
+   uint32_t block_height = guest_format_info->block_height;
+   uint32_t bytes_per_block = guest_format_info->bytes_per_block();
++  const uint64_t reasons[] = {load_base ? texture.trace_reason[0].exchange(0) : 0,
++                              load_mips ? texture.trace_reason[1].exchange(0) : 0};
++  auto tag_load = [&](bool base, uint32_t level, uint32_t groups, bool direct) {
++    uint64_t reason = reasons[!base];
++    uint32_t generation = uint32_t(reason >> 32);
++    return harbour_texture::tag({
++        texture.trace_id, width, height, uint32_t(guest_format), uint32_t(load_shader),
++        uint32_t(texture_key.tiled), uint32_t(texture_key.endianness), level,
++        uint32_t(texture_key.mip_max_level), uint32_t(pipeline_float_convert != VK_NULL_HANDLE),
++        groups, uint32_t(reason), generation,
++        generation ? harbour_texture::generation - generation : 0,
++        harbour_texture::source_id(base ? texture_key.base_page : texture_key.mip_page),
++        unsigned(direct)});
++  };
+   uint32_t level_first = load_base ? 0 : 1;
+   uint32_t level_last = load_mips ? texture_key.mip_max_level : 0;
+   assert_true(level_first <= level_last);
+@@ -1412,7 +1426,8 @@
+         buf.CmdVkPushConstants(direct_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(c), &c);
+         command_processor_.SubmitBarriers(true);
+         const uint32_t group = wide ? 16 : 32;
+-        buf.CmdVkDispatch(4, (width + group - 1) / group, (height + 31) / 32, 1);
++        const uint32_t gx = (width + group - 1) / group, gy = (height + 31) / 32;
++        buf.CmdVkDispatch(tag_load(true, 0, gx * gy, true), gx, gy, 1);
+         auto& work = harbour_gpu::probe.work;
+         if (wide) ++work.wide_loads;
+         else ++work.image_loads;
+@@ -1745,7 +1760,9 @@
+                                           &load_constants.host_offset);
+       }
+       command_processor_.SubmitBarriers(true);
+-      command_buffer.CmdVkDispatch(4, group_count_x, group_count_y, load_constants.size_blocks[2]);
++      command_buffer.CmdVkDispatch(tag_load(is_base, level,
++          group_count_x * group_count_y * load_constants.size_blocks[2], false),
++          group_count_x, group_count_y, load_constants.size_blocks[2]);
+       load_constants.guest_offset += level_array_slice_stride_bytes_scaled;
+       load_constants.host_offset += uint32_t(level_host_layout.slice_size_bytes);
+     }

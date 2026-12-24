@@ -1,0 +1,14 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -337,9 +337,9 @@
+   uint32_t valid_block_first = valid_page_first >> 6;
+   uint32_t valid_block_last = valid_page_last >> 6;
+ 
++  // Keep the recursive lock through callback registration on all aliases.
++  auto global_lock = global_critical_region_.Acquire();
+   {
+-    auto global_lock = global_critical_region_.Acquire();
+-
+     for (uint32_t i = valid_block_first; i <= valid_block_last; ++i) {
+       uint64_t valid_bits = UINT64_MAX;
+       if (i == valid_block_first) {

@@ -1,0 +1,18 @@
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -2220,6 +2220,7 @@
+       }
+     } else {
+       if (protect_system_page_first != UINT32_MAX) {
++        if (counts) counts->observe(protect_system_page_first, i);
+         harbour_alias::Protect timer(counts);
+         rex::memory::Protect(protect_base + protect_system_page_first * system_page_size_,
+                              (i - protect_system_page_first) * system_page_size_, protect_access);
+@@ -2228,6 +2229,7 @@
+     }
+   }
+   if (protect_system_page_first != UINT32_MAX) {
++    if (counts) counts->observe(protect_system_page_first, system_page_last + 1);
+     harbour_alias::Protect timer(counts);
+     rex::memory::Protect(protect_base + protect_system_page_first * system_page_size_,
+                          (system_page_last + 1 - protect_system_page_first) * system_page_size_,

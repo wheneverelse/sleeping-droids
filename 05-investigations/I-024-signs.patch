@@ -1,0 +1,17 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -10,4 +10,5 @@
+  */
+ 
++#include "../harbour_signs.h"
+ #include <algorithm>
+ #include <array>
+@@ -3984,4 +3985,8 @@
+                              normalized_depth_control, normalized_color_mask);
+ 
++  if (pixel_shader)
++    harbour_signs::observe(pixel_shader, pixel_shader_modification.value,
++                           system_constants_.texture_swizzled_signs);
++
+   // Update uniform buffers and descriptor sets after binding the pipeline with
+   // the new layout.

@@ -1,0 +1,61 @@
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include "../harbour_alias.h"
+ thread_local harbour_alias::Group* harbour_alias::active = nullptr;
++std::atomic<unsigned> harbour_alias::callbacks{};
+ #include <algorithm>
+ #include <cstring>
+ #include <utility>
+@@ -2161,6 +2162,27 @@
+   if (counts) {
+     counts->lock += harbour_alias::now() - start_lock;
+     ++counts->visits;
++    // Keep the entire added interval inside the original 64 KiB guest page.
++    // Only the write notification starts early. No data is declared valid.
++    if (group->width && heap_base_ == 0xA0000000 && system_page_size_ == 4096 &&
++        page_size_ == 65536 && !host_address_offset() && !enable_data_providers &&
++        enable_invalidation_notifications && system_page_first / 16 == system_page_last / 16 &&
++        system_page_last / 16 < page_table_.size()) {
++      const auto& entry = page_table_[system_page_first / 16];
++      const unsigned mask = group->width - 1;
++      const unsigned first = system_page_first & ~mask, last = system_page_last | mask;
++      if ((entry.state & memory::kMemoryAllocationCommit) &&
++          ToPageAccess(entry.current_protect) == rex::memory::PageAccess::kReadWrite &&
++          last < system_page_count_ && (first != system_page_first || last != system_page_last)) {
++        const auto watched = system_page_flags_[first >> 6].notify_on_invalidation;
++        const auto bits = ((uint64_t(1) << (last - first + 1)) - 1) << (first & 63);
++        if (!(watched & bits)) {
++          group->extra += system_page_first - first + last - system_page_last;
++          system_page_first = first;
++          system_page_last = last;
++        }
++      }
++    }
+   }
+   for (uint32_t i = system_page_first; i <= system_page_last; ++i) {
+     // Check if need to enable callbacks for the page and raise its protection.
+@@ -2289,6 +2311,8 @@
+     return false;
+   }
+ 
++  if (heap_base_ == 0xA0000000)
++    harbour_alias::callbacks.fetch_add(1, std::memory_order_relaxed);
+   // Trigger callbacks.
+   if (!unprotect) {
+     // If not doing anything with protection, no point in unwatching excess
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5299,6 +5299,11 @@
+         image_mode[0] >= '0' && image_mode[0] <= '3' ? unsigned(image_mode[0] - '0') : 0;
+     frame_open_ = true;
+     char value[PROP_VALUE_MAX]{};
++    char protect[PROP_VALUE_MAX]{};
++    auto& alias_probe = harbour_gpu::probe;
++    alias_probe.work.alias.plan = __system_property_get("debug.harbour.guard", protect) == 1 &&
++        protect[0] >= '1' && protect[0] <= '4' ? unsigned(protect[0]-'0') : 0;
++    alias_probe.work.alias.width = harbour_alias::width_for(alias_probe.work.alias.plan, frame_current_);
+     char range_mode[PROP_VALUE_MAX]{};
+     const int range_length = __system_property_get("debug.harbour.range", range_mode);
+     harbour_gpu::probe.range_mode = !range_length ? 1 :

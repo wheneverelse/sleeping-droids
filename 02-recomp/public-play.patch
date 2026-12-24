@@ -1,0 +1,192 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -2065,12 +2065,10 @@
+ 
+   deferred_command_buffer_.Reset();
+   for (const auto& command_buffer_pair : command_buffers_submitted_) {
+-    harbour_gpu::probe.release(vulkan_device, command_buffer_pair.second.buffer);
+     dfn.vkDestroyCommandPool(device, command_buffer_pair.second.pool, nullptr);
+   }
+   command_buffers_submitted_.clear();
+   for (const CommandBuffer& command_buffer : command_buffers_writable_) {
+-    harbour_gpu::probe.release(vulkan_device, command_buffer.buffer);
+     dfn.vkDestroyCommandPool(device, command_buffer.pool, nullptr);
+   }
+   command_buffers_writable_.clear();
+@@ -2903,7 +2901,6 @@
+               }
+             }
+           }
+-          harbour_gpu::Slices::external[swap_apply_gamma_pipeline] = 3;
+           BindExternalGraphicsPipeline(swap_apply_gamma_pipeline);
+ 
+           std::array<VkDescriptorSet, kSwapApplyGammaDescriptorSetCount> swap_descriptor_sets{};
+@@ -3871,9 +3868,7 @@
+     const uint32_t mask = pixel_shader->GetUsedTextureMaskAfterTranslation();
+     if ((hash == 0x7efb5ed4feac42b2ULL && mod == 0x40000000001fULL && mask == 0x1ff) ||
+         (hash == 0xe81e6c22e281a024ULL && mod == 0x400000000001ULL && mask == 3)) {
+-      char value[PROP_VALUE_MAX] = {};
+-      const int length = __system_property_get("debug.harbour.linear", value);
+-      bool linear = !length || (length == 1 && value[0] == '1');
++      bool linear = harbour_gpu::probe.fused_mode != 0;
+       for (uint32_t bits = mask; linear && bits; bits &= bits - 1) {
+         linear = texture_cache_->GetActiveTextureSwizzledSigns(__builtin_ctz(bits)) == 0;
+       }
+@@ -3883,14 +3878,6 @@
+         if (pipeline_cache_->EnsureShadersTranslated(vertex_shader_translation, candidate)) {
+           pixel_shader_translation = candidate;
+         }
+-      }
+-      static thread_local int state[2] = {-1, -1};
+-      int& last = state[mask == 3];
+-      const int selected = int(pixel_shader_translation->modification() >> 63);
+-      if (last != selected) {
+-        last = selected;
+-        __android_log_print(ANDROID_LOG_ERROR, "HarbourLinear", "%016llx enabled=%d",
+-                            (unsigned long long)hash, selected);
+       }
+     }
+   }
+@@ -3931,10 +3918,6 @@
+   }
+   if (current_guest_graphics_pipeline_ != pipeline) {
+     deferred_command_buffer_.CmdVkBindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+-    // Keep guest draws without a pixel shader separate from untagged pipelines.
+-    harbour_gpu::Slices::external.erase(pipeline);
+-    harbour_gpu::Slices::shaders[pipeline] =
+-        pixel_shader ? pixel_shader->ucode_data_hash() : UINT64_MAX;
+     current_guest_graphics_pipeline_ = pipeline;
+     current_external_graphics_pipeline_ = VK_NULL_HANDLE;
+   }
+@@ -5158,7 +5141,6 @@
+     if (command_buffer_pair.first > submission_completed_) {
+       break;
+     }
+-    harbour_gpu::probe.retire(command_buffer_pair.second.buffer, command_buffer_pair.first);
+     command_buffers_writable_.push_back(command_buffer_pair.second);
+     command_buffers_submitted_.pop_front();
+   }
+@@ -5290,17 +5272,27 @@
+   }
+ 
+   if (is_opening_frame) {
+-    // I-082 fixed development profile. Keep per-resource safety checks.
++    // Enable the measured paths only on the tested Turnip build and GPU.
++    const auto& props = GetVulkanDevice()->properties();
++    const bool fast = props.driverID == VK_DRIVER_ID_MESA_TURNIP &&
++                      props.driverVersion == 0x06863063 &&
++                      std::strstr(props.deviceName, "Adreno") &&
++                      std::strstr(props.deviceName, "830");
+     auto& profile = harbour_gpu::probe;
+-    profile.fused_mode = 1;
+-    profile.direct_mode = 3;
+-    profile.range_mode = 1;
+-    profile.rgba_mode = 1;
+-    profile.zplan = 3;
+-    profile.zon = true;
+-    profile.depth8_plan = 3;
+-    profile.depth8_on = true;
+-    profile.vector_mode = 3;
++    profile.fused_mode = fast ? 1 : 0;
++    profile.direct_mode = fast ? 3 : 0;
++    profile.range_mode = fast ? 1 : 0;
++    profile.rgba_mode = fast ? 1 : 0;
++    profile.zplan = fast ? 3 : 0;
++    profile.zon = fast;
++    profile.depth8_plan = fast ? 3 : 0;
++    profile.depth8_on = fast;
++    profile.vector_mode = fast ? 3 : 0;
++    if (frame_current_ == 1) {
++      __android_log_print(ANDROID_LOG_INFO, "HarbourRenderer",
++                          "accelerated=%d driver=%u version=%x", int(fast),
++                          unsigned(props.driverID), props.driverVersion);
++    }
+     profile.private_indices = false;
+     frame_open_ = true;
+     frame_used_async_placeholder_pipeline_ = false;
+@@ -5524,14 +5516,8 @@
+       REXGPU_ERROR("Failed to begin a Vulkan command buffer");
+       return false;
+     }
+-    harbour_gpu::probe.begin(vulkan_device, command_buffer.buffer, frame_current_, is_closing_frame);
+-    auto& timing = harbour_gpu::probe.slots.at(command_buffer.buffer);
+-    const auto replay_begin = harbour::now();
+-    const auto replay_cpu = harbour::now(CLOCK_THREAD_CPUTIME_ID);
++    harbour_gpu::probe.work = {};
+     deferred_command_buffer_.Execute(command_buffer.buffer);
+-    timing.replay_cpu = harbour::now(CLOCK_THREAD_CPUTIME_ID) - replay_cpu;
+-    timing.replay_ns = harbour::now() - replay_begin;
+-    harbour_gpu::probe.end(command_buffer.buffer);
+     if (dfn.vkEndCommandBuffer(command_buffer.buffer) != VK_SUCCESS) {
+       REXGPU_ERROR("Failed to end a Vulkan command buffer");
+       return false;
+@@ -5559,16 +5545,12 @@
+       REXGPU_ERROR("Failed to reset a Vulkan submission fence");
+       return false;
+     }
+-    timing.issue = harbour::now();
+-    timing.issue_cpu = harbour::now(CLOCK_THREAD_CPUTIME_ID);
+     VkResult submit_result;
+     {
+       ui::vulkan::VulkanDevice::Queue::Acquisition queue_acquisition =
+           vulkan_device->AcquireQueue(vulkan_device->queue_family_graphics_compute(), 0);
+       submit_result = dfn.vkQueueSubmit(queue_acquisition.queue(), 1, &submit_info, fence);
+     }
+-    timing.submit_cpu = harbour::now(CLOCK_THREAD_CPUTIME_ID) - timing.issue_cpu;
+-    timing.submit_ns = harbour::now() - timing.issue;
+     if (submit_result != VK_SUCCESS) {
+       REXGPU_ERROR("Failed to submit a Vulkan command buffer");
+       if (submit_result == VK_ERROR_DEVICE_LOST && !device_lost_) {
+@@ -5614,7 +5596,6 @@
+ 
+       assert_true(command_buffers_submitted_.empty());
+       for (const CommandBuffer& command_buffer : command_buffers_writable_) {
+-        harbour_gpu::probe.release(vulkan_device, command_buffer.buffer);
+         dfn.vkDestroyCommandPool(device, command_buffer.pool, nullptr);
+       }
+       command_buffers_writable_.clear();
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -5316,7 +5316,6 @@
+         if (!transfer_pipelines) {
+           continue;
+         }
+-        harbour_gpu::Slices::external[transfer_pipelines[0]] = 4 + unsigned(transfer_shader_key.mode);
+         command_processor_.BindExternalGraphicsPipeline(transfer_pipelines[0]);
+         if (last_transfer_pipeline_layout_index != transfer_pipeline_layout_index) {
+           last_transfer_pipeline_layout_index = transfer_pipeline_layout_index;
+@@ -5446,7 +5445,6 @@
+ 
+         for (uint32_t j = 0; j < transfer_sample_pipeline_count; ++j) {
+           if (j) {
+-            harbour_gpu::Slices::external[transfer_pipelines[j]] = 4 + unsigned(transfer_shader_key.mode);
+             command_processor_.BindExternalGraphicsPipeline(transfer_pipelines[j]);
+           }
+           for (uint32_t k = 0; k < uint32_t(transfer_is_stencil_bit ? 8 : 1); ++k) {
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -2294,24 +2294,12 @@
+   present_info.pSwapchains = &paint_context_.swapchain;
+   present_info.pImageIndices = &swapchain_image_index;
+   present_info.pResults = nullptr;
+-  const auto present_begin = std::chrono::steady_clock::now();
+-  const auto guest_at_present = guest_frame_count();
+   VkResult present_result;
+   {
+     const VulkanDevice::Queue::Acquisition queue_acquisition =
+         vulkan_device_->AcquireQueue(paint_context_.present_queue_family, 0);
+     present_result = dfn.vkQueuePresentKHR(queue_acquisition.queue(), &present_info);
+   }
+-  const auto present_end = std::chrono::steady_clock::now();
+-  static std::atomic<uint64_t> present_count{0};
+-  __android_log_print(ANDROID_LOG_ERROR, "HarbourPresent",
+-      "present=%llu end=%lld guest=%llu result=%d us=%lld",
+-      static_cast<unsigned long long>(++present_count),
+-      static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+-          present_end.time_since_epoch()).count()),
+-      static_cast<unsigned long long>(guest_at_present), int(present_result),
+-      static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(
+-          present_end - present_begin).count()));
+   switch (present_result) {
+     case VK_SUCCESS:
+       harbour_handoff::finish(harbour_start, harbour_handoff::now_us());

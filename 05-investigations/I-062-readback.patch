@@ -1,0 +1,40 @@
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -37,4 +37,5 @@
+ #include <rex/ui/vulkan/ui_samplers.h>
+ #include <rex/ui/vulkan/util.h>
++#include "../harbour_readback.h"
+ 
+ REXCVAR_DEFINE_BOOL(non_seamless_cube_map, false, "GPU", "Use non-seamless cube map sampling");
+@@ -438,4 +439,5 @@
+ 
+ VulkanTextureCache::~VulkanTextureCache() {
++  layer_probe.release(command_processor_);
+   const ui::vulkan::VulkanDevice* const vulkan_device = command_processor_.GetVulkanDevice();
+   const ui::vulkan::VulkanDevice::Functions& dfn = vulkan_device->functions();
+@@ -508,4 +510,5 @@
+ void VulkanTextureCache::BeginSubmission(uint64_t new_submission_index) {
+   TextureCache::BeginSubmission(new_submission_index);
++  layer_probe.retire(command_processor_);
+ 
+   if (!null_images_cleared_ && null_image_2d_array_cube_ != VK_NULL_HANDLE &&
+@@ -1908,4 +1911,13 @@
+   }
+   command_processor_.SubmitBarriers(true);
++  if (layer_probe.enabled && width == 128 && height == 128 && array_size == 6 &&
++      uint32_t(guest_format) == 6 && level_first == 0 && level_packed > 0 &&
++      texture_resolution_scale_x == 1 && texture_resolution_scale_y == 1 &&
++      host_layout_base.x_pitch_blocks == 128 && host_layout_base.y_pitch_blocks == 128 &&
++      host_layout_base.slice_size_bytes == harbour_check::pixels * 4 &&
++      host_layout_base.offset_bytes + harbour_check::bytes <= host_buffer_size) {
++    layer_probe.record(command_processor_, scratch_buffer, host_layout_base.offset_bytes,
++                       texture.trace_id);
++  }
+   VkBufferImageCopy* copy_regions = command_buffer.CmdCopyBufferToImageEmplace(
+       scratch_buffer, vulkan_texture.image(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+@@ -2488,4 +2500,5 @@
+ 
+ bool VulkanTextureCache::Initialize() {
++  layer_probe.init();
+   const ui::vulkan::VulkanDevice* const vulkan_device = command_processor_.GetVulkanDevice();
+   const ui::vulkan::VulkanInstance::Functions& ifn = vulkan_device->vulkan_instance()->functions();

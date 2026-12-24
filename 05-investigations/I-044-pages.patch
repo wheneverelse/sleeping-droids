@@ -1,0 +1,16 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -456,8 +456,11 @@
+     }
+     if (!upload_ranges_.empty()) {
+       std::pair<uint32_t, uint32_t>& last_upload_range = upload_ranges_.back();
+-      if (last_upload_range.first + last_upload_range.second == page_start) {
+-        last_upload_range.second += page_count;
++      // Sorted byte ranges may touch the same invalid page even when
++      // separated by a byte gap. Upload each page only once per request.
++      if (last_upload_range.first + last_upload_range.second >= page_start) {
++        last_upload_range.second = std::max(last_upload_range.second,
++                                            page_start + page_count - last_upload_range.first);
+         return;
+       }
+     }

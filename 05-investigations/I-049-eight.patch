@@ -1,0 +1,36 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -2903,6 +2903,7 @@
+               }
+             }
+           }
++          harbour_gpu::Slices::external[swap_apply_gamma_pipeline] = 3;
+           BindExternalGraphicsPipeline(swap_apply_gamma_pipeline);
+ 
+           std::array<VkDescriptorSet, kSwapApplyGammaDescriptorSetCount> swap_descriptor_sets{};
+@@ -3931,6 +3932,7 @@
+   if (current_guest_graphics_pipeline_ != pipeline) {
+     deferred_command_buffer_.CmdVkBindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+     // Keep guest draws without a pixel shader separate from untagged pipelines.
++    harbour_gpu::Slices::external.erase(pipeline);
+     harbour_gpu::Slices::shaders[pipeline] =
+         pixel_shader ? pixel_shader->ucode_data_hash() : UINT64_MAX;
+     current_guest_graphics_pipeline_ = pipeline;
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -5246,6 +5246,7 @@
+         if (!transfer_pipelines) {
+           continue;
+         }
++        harbour_gpu::Slices::external[transfer_pipelines[0]] = 4 + unsigned(transfer_shader_key.mode);
+         command_processor_.BindExternalGraphicsPipeline(transfer_pipelines[0]);
+         if (last_transfer_pipeline_layout_index != transfer_pipeline_layout_index) {
+           last_transfer_pipeline_layout_index = transfer_pipeline_layout_index;
+@@ -5375,6 +5376,7 @@
+ 
+         for (uint32_t j = 0; j < transfer_sample_pipeline_count; ++j) {
+           if (j) {
++            harbour_gpu::Slices::external[transfer_pipelines[j]] = 4 + unsigned(transfer_shader_key.mode);
+             command_processor_.BindExternalGraphicsPipeline(transfer_pipelines[j]);
+           }
+           for (uint32_t k = 0; k < uint32_t(transfer_is_stencil_bit ? 8 : 1); ++k) {

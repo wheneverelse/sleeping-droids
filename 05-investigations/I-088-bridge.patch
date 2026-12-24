@@ -1,0 +1,28 @@
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -2337,6 +2337,9 @@
+   if (unprotect) {
+     uint8_t* protect_base = membase_ + heap_base_;
+     uint32_t unprotect_system_page_first = UINT32_MAX;
++    const bool combine = heap_base_==0xA0000000 && system_page_size_==4096 &&
++        page_size_==65536 && !host_address_offset() &&
++        harbour_owner::state.mode.load(std::memory_order_relaxed)==7;
+     for (uint32_t i = system_page_first; i <= system_page_last; ++i) {
+       // Check if need to allow writing to this page.
+       bool unprotect_page =
+@@ -2355,6 +2358,15 @@
+         }
+       } else {
+         if (unprotect_system_page_first != UINT32_MAX) {
++          if (combine && (i>>4)<page_table_.size() &&
++              harbour_owner::bridge(i,system_page_last,system_page_flags_[i>>6].notify_on_invalidation)) {
++            const auto& entry=page_table_[i>>4];
++            if ((entry.state & memory::kMemoryAllocationCommit) &&
++                ToPageAccess(entry.current_protect)==rex::memory::PageAccess::kReadWrite) {
++              harbour_owner::state.bridged.fetch_add(1,std::memory_order_relaxed);
++              continue;
++            }
++          }
+           harbour_owner::state.changes.fetch_add(1,std::memory_order_relaxed);
+           rex::memory::Protect(protect_base + unprotect_system_page_first * system_page_size_,
+                                (i - unprotect_system_page_first) * system_page_size_,

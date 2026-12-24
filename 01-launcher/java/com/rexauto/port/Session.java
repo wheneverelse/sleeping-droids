@@ -69,7 +69,7 @@ final class Session implements Runnable {
                 +"\nRAM "+(info.availMem>>20)+"/"+(info.totalMem>>20)+" MiB available"
                 +" / low "+info.lowMemory+" / threshold "+(info.threshold>>20)+" MiB"
                 +"\nGPU "+gpuTemp+" / CPU "+cpuTemp+" / thermal "+thermal+" / "+power
-                +"\nCap "+(limit==0?"off":CrashSample.metric(limit))+" / handoff "+
+                +"\nCap "+(limit==0?"off":CrashSample.metric(limit))+" / frame delay "+
                 CrashSample.metric(handoff<0?-1:handoff/1000.)+" ms";
             health.save(app.getFilesDir(),launchTime,System.currentTimeMillis(),system,
                 CrashSample.metric(rate)+"  "+CrashSample.metric(gpu)+"  "+load+"  "+(info.availMem>>20));

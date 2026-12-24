@@ -36,7 +36,11 @@ struct Frame {
   unsigned long long bytes = 0, fast_bytes = 0, invalidate_bytes = 0;
   unsigned misses = 0;
 };
+#ifdef HARBOUR_PUBLIC
+inline constexpr bool enabled = false;
+#else
 inline thread_local const bool enabled = tracing();
+#endif
 inline thread_local Frame frame;
 
 struct Timer {

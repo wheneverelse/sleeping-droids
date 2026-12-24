@@ -21,6 +21,30 @@ class PassMapTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze(self.frames,self.log,7)
 
+    def test_balanced_ranking(self):
+        # Double phase zero with a slow, single-shader hit only there.
+        extra = self.log.splitlines()[:2]
+        log = self.log + "\n" + "\n".join(extra).replace("=0 ", "=40 ").replace(
+            "def,1,2,6,921600,0,15000", "def,0,2,6,921600,0,400000")
+        frames = self.frames + [[{}, {}, dict(frame=40,serial=40,draws=2200,ns=9000000)]]
+        table = analyze(frames,log,rank=True).split("Segment 9 by rotation")[1]
+        self.assertIn("0000000000000def 1 0.50 0.200", " ".join(table.split()))
+        self.assertIn("mixed 8 7.50 0.113", " ".join(table.split()))
+        self.assertNotIn("mixed-first-",table)
+        with self.assertRaises(ValueError):
+            analyze(frames, log, 8, rank=True)
+
+    def test_late(self):
+        log = self.log.replace("passmap=", "latepass=")
+        for i in reversed(range(8)):
+            log = log.replace(f" {i+8},9,def", f" {i+16},9,def")
+            log = log.replace(f" {i},8,abc", f" {i},7,123,0,1,6,800,0,25000 {i+8},8,abc")
+        self.assertIn("Segment 7 | estimated passes 0.200 ms", analyze(self.frames, log))
+        with self.assertRaises(ValueError):
+            analyze(self.frames, log.replace("0,7,123", "0,8,123"))
+        with self.assertRaises(ValueError):
+            analyze(self.frames, log, 8)
+
     def test_bad_coverage(self):
         for log in (self.log.replace("0,8,abc","1,8,abc"),
                     self.log.replace("8,9,def","8,8,def"),

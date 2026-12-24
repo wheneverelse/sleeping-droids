@@ -1,0 +1,64 @@
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include "../harbour_owner.h"
++namespace harbour_owner { State state{}; }
+ #include <algorithm>
+ #include <cstring>
+ #include <utility>
+@@ -2275,6 +2277,7 @@
+     return false;
+   }
+ 
++  harbour_owner::Scope owner;
+   // Trigger callbacks.
+   if (!unprotect) {
+     // If not doing anything with protection, no point in unwatching excess
+@@ -2329,6 +2332,7 @@
+     block_index_last = system_page_last >> 6;
+   }
+ 
++  owner.permissions(system_page_last-system_page_first+1);
+   // Unprotect ranges that need unprotection.
+   if (unprotect) {
+     uint8_t* protect_base = membase_ + heap_base_;
+@@ -2351,6 +2355,7 @@
+         }
+       } else {
+         if (unprotect_system_page_first != UINT32_MAX) {
++          harbour_owner::state.changes.fetch_add(1,std::memory_order_relaxed);
+           rex::memory::Protect(protect_base + unprotect_system_page_first * system_page_size_,
+                                (i - unprotect_system_page_first) * system_page_size_,
+                                rex::memory::PageAccess::kReadWrite);
+@@ -2359,7 +2364,8 @@
+       }
+     }
+     if (unprotect_system_page_first != UINT32_MAX) {
+-      rex::memory::Protect(protect_base + unprotect_system_page_first * system_page_size_,
++      harbour_owner::state.changes.fetch_add(1,std::memory_order_relaxed);
++          rex::memory::Protect(protect_base + unprotect_system_page_first * system_page_size_,
+                            (system_page_last + 1 - unprotect_system_page_first) * system_page_size_,
+                            rex::memory::PageAccess::kReadWrite);
+     }
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -593,6 +593,7 @@
+   auto global_lock = global_critical_region_.Acquire();
+ 
+   if (!exact_range) {
++    const auto requested_first = page_first, requested_last = page_last;
+     // Check if a somewhat wider range (up to 256 KB with 4 KB pages) can be
+     // invalidated - if no GPU-written data nearby that was not intended to be
+     // invalidated since it's not in sync with CPU memory and can't be
+@@ -612,6 +613,8 @@
+       page_last =
+           (page_last & ~uint32_t(63)) + (std::max(rex::tzcnt(gpu_written_end), uint8_t(1)) - 1);
+     }
++    if (page_size_log2_ == 12)
++      harbour_owner::clamp(harbour_wait::policy(), requested_first, requested_last, page_first, page_last);
+   }
+ 
+   for (uint32_t i = block_first; i <= block_last; ++i) {

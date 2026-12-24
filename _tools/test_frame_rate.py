@@ -16,13 +16,17 @@ class FrameRateTest(unittest.TestCase):
 package com.rexauto.port;
 class Check {
     public static void main(String[] args) {
-        assert FrameRate.label(29.8,30).equals("29.8");
+        assert FrameRate.label(29.8,30).equals("30");
         for (double rate : new double[]{29.9,30,30.1,30.9})
             assert FrameRate.label(rate,30).equals("30");
-        assert FrameRate.label(31,30).equals("31.0");
-        assert FrameRate.label(29.9,0).equals("29.9");
-        assert FrameRate.label(29.9,60).equals("29.9");
+        assert FrameRate.label(31,30).equals("31");
+        assert FrameRate.label(29.9,0).equals("30");
+        assert FrameRate.label(29.9,60).equals("30");
         assert FrameRate.label(59.9,60).equals("60");
+        assert FrameRate.label(29.4,30).equals("29");
+        assert FrameRate.label(30.9,0).equals("31");
+        assert FrameRate.label(24.9,30).equals("25");
+        assert FrameRate.label(0,30).equals("0");
         assert FrameRate.label(-1,30).equals("N/A");
         assert FrameRate.label(Double.NaN,30).equals("N/A");
     }

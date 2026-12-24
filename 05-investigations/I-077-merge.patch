@@ -1,0 +1,28 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4276,7 +4276,14 @@
+         ++screen.clear;
+         screen.clear_bytes+=vertex_bytes;
+         auto& audit=late_work.packet[late_group-1];
+-        unsigned reason=deferred_command_buffer_.InspectVertexPacket(shared_memory_->buffer(),vertex_bytes);
++        bool merged=false;
++        const auto& prior=late_work.fetch_draw;
++        const bool candidate=late_group==2 && late_work.prior_vs==0xa405546194810226ULL &&
++            !late_work.overlap.reads.draws && harbour_fetch::isolated(prior,late_work.fetch_dst,vertex_bytes);
++        late_work.merge_candidates+=candidate;
++        unsigned reason=deferred_command_buffer_.InspectVertexPacket(shared_memory_->buffer(),vertex_bytes,
++            candidate && harbour_gpu::probe.merge_mode ? &merged : nullptr,late_work.fetch_dst,prior.count);
++        late_work.merged+=merged;
+         ++audit.reason[reason];
+         if(!reason) {
+           if(late_work.prior_vs==0xa405546194810226ULL)
+@@ -5425,6 +5432,9 @@
+     harbour_gpu::probe.rgba_mode = rgba_length == 1 && rgba_mode[0] == '1';
+     harbour_gpu::probe.private_indices =
+         __system_property_get("debug.harbour.index", value) == 1 && value[0] == '1' && (frame_current_/31)%2;
++    harbour_gpu::probe.merge_mode =
++        __system_property_get("debug.harbour.merge",value)==1 && value[0]=='1' &&
++        (frame_current_/31)%2 && frame_current_%5!=0;
+     frame_used_async_placeholder_pipeline_ = false;
+ 
+     // Reset bindings that depend on transient data.

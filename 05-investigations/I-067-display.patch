@@ -1,0 +1,108 @@
+--- a/include/rex/graphics/vulkan/texture_cache.h
++++ b/include/rex/graphics/vulkan/texture_cache.h
+@@ -351,6 +351,7 @@
+   static const HostFormatPair kHostFormatDXT5AUnaligned;
+   HostFormatPair host_formats_[64];
+ 
++  VkPipeline display_pipeline_{};
+   VkPipeline wide_pipeline_{};
+   VkPipeline direct_pipeline_{};
+   VkPipelineLayout direct_layout_{};
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -13,6 +13,7 @@
+ #include "../harbour_gpu.h"
+ #include "../harbour_direct64.h"
+ #include "../harbour_direct32.h"
++#include "../harbour_display32.h"
+ #include <array>
+ #include <cstddef>
+ #include <cstring>
+@@ -481,6 +482,8 @@
+       dfn.vkDestroyPipeline(device, load_pipeline, nullptr);
+     }
+   }
++  if (display_pipeline_) dfn.vkDestroyPipeline(device, display_pipeline_, nullptr);
++  display_pipeline_ = VK_NULL_HANDLE;
+   if (wide_pipeline_) dfn.vkDestroyPipeline(device, wide_pipeline_, nullptr);
+   wide_pipeline_ = VK_NULL_HANDLE;
+   if (direct_pipeline_) dfn.vkDestroyPipeline(device, direct_pipeline_, nullptr);
+@@ -1211,8 +1214,11 @@
+       key.format == xenos::TextureFormat::k_16_16_16_16 && uint32_t(key.endianness) == 1;
+   const bool narrow = direct_pipeline_ && formats[0] == VK_FORMAT_R8G8B8A8_UNORM &&
+       (formats[1] == VK_FORMAT_UNDEFINED || formats[1] == VK_FORMAT_R8G8B8A8_SNORM) &&
+-      key.format == xenos::TextureFormat::k_8_8_8_8 && uint32_t(key.endianness) == 2 &&
+-      (full || (key.GetWidth() == 600 && key.GetHeight() == 352));
++      key.format == xenos::TextureFormat::k_8_8_8_8 &&
++      ((uint32_t(key.endianness) == 2 &&
++        (full || (key.GetWidth() == 600 && key.GetHeight() == 352))) ||
++       (display_pipeline_ && uint32_t(key.endianness) == 0 &&
++        key.GetWidth() == 1280 && key.GetHeight() == 720));
+   if ((wide || narrow) && key.tiled && !key.scaled_resolve && !key.mip_max_level &&
+       key.dimension == xenos::DataDimension::k2DOrStacked && depth_or_array_size == 1) {
+     const auto storage_format = wide ? VK_FORMAT_R16G16B16A16_UINT : VK_FORMAT_R32_UINT;
+@@ -1363,7 +1369,11 @@
+   assert_true(level_first <= level_last);
+   uint32_t level_packed = guest_layout.packed_level;
+   const bool wide = guest_format == xenos::TextureFormat::k_16_16_16_16;
+-  if ((harbour_gpu::probe.direct_mode & (wide ? 2u : 1u)) && vulkan_texture.direct_set &&
++  const bool display = !wide && width == 1280 && height == 720 &&
++      uint32_t(texture_key.endianness) == 0;
++  if ((!display || (display_pipeline_ && harbour_gpu::probe.display_on &&
++                    guest_layout.base.row_pitch_bytes == 5120)) &&
++      (harbour_gpu::probe.direct_mode & (wide ? 2u : 1u)) && vulkan_texture.direct_set &&
+       !is_3d_tiling && load_base && !load_mips && level_packed && !pipeline_float_convert &&
+       load_shader == (wide ? kLoadShaderIndex64bpb : kLoadShaderIndex32bpb) &&
+       bytes_per_block == (wide ? 8u : 4u) && !(width % (wide ? 4u : 8u))) {
+@@ -1395,13 +1405,14 @@
+             vulkan_texture.image(), ui::vulkan::util::InitializeSubresourceRange(),
+             stage, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, access, VK_ACCESS_SHADER_WRITE_BIT,
+             layout, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, false);
+-        command_processor_.BindExternalComputePipeline(wide ? wide_pipeline_ : direct_pipeline_);
++        command_processor_.BindExternalComputePipeline(display ? display_pipeline_ :
++            wide ? wide_pipeline_ : direct_pipeline_);
+         auto& buf = command_processor_.deferred_command_buffer();
+         VkDescriptorSet sets[]{vulkan_texture.direct_set, source};
+         buf.CmdVkBindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, direct_layout_, 0, 2,
+                                     sets, 0, nullptr);
+         LoadConstants c{};
+-        c.is_tiled_3d_endian_scale = wide ? 149 : 153;
++        c.is_tiled_3d_endian_scale = display ? 145 : wide ? 149 : 153;
+         c.guest_pitch_aligned = guest_layout.base.row_pitch_bytes / bytes_per_block;
+         c.guest_z_stride_block_rows_aligned = guest_layout.base.z_slice_stride_block_rows;
+         c.size_blocks[0] = width;
+@@ -1414,7 +1425,8 @@
+         const uint32_t group = wide ? 16 : 32;
+         buf.CmdVkDispatch(4, (width + group - 1) / group, (height + 31) / 32, 1);
+         auto& work = harbour_gpu::probe.work;
+-        if (wide) ++work.wide_loads;
++        if (display) ++work.display_loads;
++        else if (wide) ++work.wide_loads;
+         else ++work.image_loads;
+         return true;
+       }
+@@ -3156,6 +3168,11 @@
+     return direct_pipeline_ != VK_NULL_HANDLE;
+   };
+   bool ready = enable_direct();
++  if (ready) {
++    display_pipeline_ = ui::vulkan::util::CreateComputePipeline(
++        vulkan_device, direct_layout_, harbour_display32, sizeof(harbour_display32));
++    __android_log_print(ANDROID_LOG_ERROR, "HarbourDirect", "display=%d", int(bool(display_pipeline_)));
++  }
+   auto enable_wide = [&]() {
+     if (!ready) return false;
+     for (auto format : {VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_R16G16B16A16_SNORM,
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5318,6 +5318,10 @@
+         image_mode[0] >= '0' && image_mode[0] <= '3' ? unsigned(image_mode[0] - '0') : 0;
+     frame_open_ = true;
+     char value[PROP_VALUE_MAX]{};
++    char display_mode[PROP_VALUE_MAX]{};
++    const int display_length = __system_property_get("debug.harbour.display", display_mode);
++    harbour_gpu::probe.display_on = display_length == 1 && display_mode[0] == '1' &&
++        (frame_current_ / 31) % 2;
+     char range_mode[PROP_VALUE_MAX]{};
+     const int range_length = __system_property_get("debug.harbour.range", range_mode);
+     harbour_gpu::probe.range_mode = !range_length ? 1 :

@@ -1,0 +1,78 @@
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -392,6 +392,7 @@
+   using Range = std::pair<uint32_t, uint32_t>;
+   std::span<const Range> merged_ranges;
+   std::vector<Range> storage;
++  Range pair_ranges[2];
+   auto& stats = harbour_gpu::probe.work;
+   if (count == 1) ++stats.single_calls;
+   if (count == 1 && harbour_gpu::probe.range_mode) {
+@@ -400,6 +401,26 @@
+     if (!length) return true;
+     if (start > kBufferSize || length > kBufferSize - start) return false;
+     merged_ranges = {ranges, 1};
++  } else if (count == 2 && harbour_gpu::probe.range_mode == 4) {
++    ++stats.pairs_fast;
++    size_t valid = 0;
++    for (size_t i = 0; i < 2; ++i) {
++      auto [base, size] = ranges[i];
++      if (!size) continue;
++      if (base > kBufferSize || size > kBufferSize - base) return false;
++      pair_ranges[valid++] = ranges[i];
++    }
++    if (!valid) return true;
++    if (valid == 2) {
++      auto& left = pair_ranges[0];
++      auto& right = pair_ranges[1];
++      if (left.first > right.first) std::swap(left, right);
++      if (left.first + left.second >= right.first) {
++        left.second = std::max(left.second, right.first + right.second - left.first);
++        valid = 1;
++      }
++    }
++    merged_ranges = {pair_ranges, valid};
+   } else {
+     storage.reserve(count);
+     for (size_t i = 0; i < count; ++i) {
+@@ -456,7 +477,19 @@
+     }
+     if (!upload_ranges_.empty()) {
+       std::pair<uint32_t, uint32_t>& last_upload_range = upload_ranges_.back();
+-      if (last_upload_range.first + last_upload_range.second == page_start) {
++      const uint32_t end = last_upload_range.first + last_upload_range.second;
++      if (end > page_start) {
++        const uint32_t overlap = std::min(end - page_start, page_count);
++        auto& probe = harbour_gpu::probe;
++        const uint64_t bytes = uint64_t(overlap) << page_size_log2_;
++        probe.work.duplicate_bytes += bytes;
++        if (probe.range_mode >= 3) {
++          probe.work.avoided_bytes += bytes;
++          last_upload_range.second += page_count - overlap;
++          return;
++        }
++      }
++      if (end == page_start) {
+         last_upload_range.second += page_count;
+         return;
+       }
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4082,7 +4082,7 @@
+         continue;
+       }
+       ++range_probe.work.vertex_ranges;
+-      if (range_probe.range_mode == 2) {
++      if (range_probe.range_mode >= 2) {
+         pending_indices[pending_count++] = vfetch_index;
+         continue;
+       }
+@@ -5300,7 +5300,7 @@
+     char range_mode[PROP_VALUE_MAX]{};
+     const int range_length = __system_property_get("debug.harbour.range", range_mode);
+     harbour_gpu::probe.range_mode = !range_length ? 1 :
+-        range_length == 1 && range_mode[0] >= '0' && range_mode[0] <= '2'
++        range_length == 1 && range_mode[0] >= '0' && range_mode[0] <= '4'
+             ? unsigned(range_mode[0] - '0') : 0;
+     char rgba_mode[PROP_VALUE_MAX]{};
+     const int rgba_length = __system_property_get("debug.harbour.rgba", rgba_mode);

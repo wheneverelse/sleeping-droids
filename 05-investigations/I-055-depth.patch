@@ -1,0 +1,121 @@
+--- a/include/rex/graphics/vulkan/texture_cache.h
++++ b/include/rex/graphics/vulkan/texture_cache.h
+@@ -351,6 +351,7 @@
+   static const HostFormatPair kHostFormatDXT5AUnaligned;
+   HostFormatPair host_formats_[64];
+ 
++  VkPipeline depth8_pipeline_{};
+   VkPipeline wide_pipeline_{};
+   VkPipeline direct_pipeline_{};
+   VkPipelineLayout direct_layout_{};
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5294,6 +5294,12 @@
+     const int fused_length = __system_property_get("debug.harbour.fused", fused_mode);
+     harbour_gpu::probe.fused_mode = !fused_length ? 1 :
+         fused_length == 1 && fused_mode[0] == '1';
++    char depth8[PROP_VALUE_MAX]{};
++    auto& depth_probe = harbour_gpu::probe;
++    depth_probe.depth8_plan = __system_property_get("debug.harbour.depth8", depth8) == 1 &&
++        depth8[0] >= '1' && depth8[0] <= '3' ? unsigned(depth8[0]-'0') : 0;
++    depth_probe.depth8_on = depth_probe.depth8_plan == 3 ||
++        (depth_probe.depth8_plan && bool((frame_current_ / 20) & 1) == (depth_probe.depth8_plan == 1));
+     char image_mode[PROP_VALUE_MAX]{};
+     const int image_length = __system_property_get("debug.harbour.image", image_mode);
+     harbour_gpu::probe.direct_mode = !image_length ? 3 :
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -12,6 +12,7 @@
+ #include <algorithm>
+ #include "../harbour_gpu.h"
+ #include "../harbour_direct64.h"
++#include "../harbour_direct_depth.h"
+ #include "../harbour_direct32.h"
+ #include <array>
+ #include <cstddef>
+@@ -481,6 +482,8 @@
+       dfn.vkDestroyPipeline(device, load_pipeline, nullptr);
+     }
+   }
++  if (depth8_pipeline_) dfn.vkDestroyPipeline(device, depth8_pipeline_, nullptr);
++  depth8_pipeline_ = VK_NULL_HANDLE;
+   if (wide_pipeline_) dfn.vkDestroyPipeline(device, wide_pipeline_, nullptr);
+   wide_pipeline_ = VK_NULL_HANDLE;
+   if (direct_pipeline_) dfn.vkDestroyPipeline(device, direct_pipeline_, nullptr);
+@@ -1213,7 +1216,13 @@
+       (formats[1] == VK_FORMAT_UNDEFINED || formats[1] == VK_FORMAT_R8G8B8A8_SNORM) &&
+       key.format == xenos::TextureFormat::k_8_8_8_8 && uint32_t(key.endianness) == 2 &&
+       (full || (key.GetWidth() == 600 && key.GetHeight() == 352));
+-  if ((wide || narrow) && key.tiled && !key.scaled_resolve && !key.mip_max_level &&
++  const bool depth8 = depth8_pipeline_ && formats[0] == VK_FORMAT_R32_SFLOAT &&
++      formats[1] == VK_FORMAT_UNDEFINED && key.format == xenos::TextureFormat::k_24_8 &&
++      uint32_t(key.endianness) == 2 && (full ||
++          (key.GetWidth() == 600 && key.GetHeight() == 352) ||
++          (key.GetWidth() == 960 && key.GetHeight() == 960) ||
++          (key.GetWidth() == 768 && key.GetHeight() == 768));
++  if ((depth8 || wide || narrow) && key.tiled && !key.scaled_resolve && !key.mip_max_level &&
+       key.dimension == xenos::DataDimension::k2DOrStacked && depth_or_array_size == 1) {
+     const auto storage_format = wide ? VK_FORMAT_R16G16B16A16_UINT : VK_FORMAT_R32_UINT;
+     auto ci = image_create_info;
+@@ -1377,9 +1386,12 @@
+   assert_true(level_first <= level_last);
+   uint32_t level_packed = guest_layout.packed_level;
+   const bool wide = guest_format == xenos::TextureFormat::k_16_16_16_16;
+-  if ((harbour_gpu::probe.direct_mode & (wide ? 2u : 1u)) && vulkan_texture.direct_set &&
++  const bool depth8 = guest_format == xenos::TextureFormat::k_24_8;
++  const bool use_direct = depth8 ? harbour_gpu::probe.depth8_on :
++      (harbour_gpu::probe.direct_mode & (wide ? 2u : 1u));
++  if (use_direct && vulkan_texture.direct_set &&
+       !is_3d_tiling && load_base && !load_mips && level_packed && !pipeline_float_convert &&
+-      load_shader == (wide ? kLoadShaderIndex64bpb : kLoadShaderIndex32bpb) &&
++      load_shader == (depth8 ? kLoadShaderIndexDepthUnorm : wide ? kLoadShaderIndex64bpb : kLoadShaderIndex32bpb) &&
+       bytes_per_block == (wide ? 8u : 4u) && !(width % (wide ? 4u : 8u))) {
+     const uint64_t base = uint64_t(texture_key.base_page) << 12;
+     const uint64_t range = rex::align(uint64_t(vulkan_texture.GetGuestBaseSize()),
+@@ -1409,7 +1421,7 @@
+             vulkan_texture.image(), ui::vulkan::util::InitializeSubresourceRange(),
+             stage, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, access, VK_ACCESS_SHADER_WRITE_BIT,
+             layout, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, false);
+-        command_processor_.BindExternalComputePipeline(wide ? wide_pipeline_ : direct_pipeline_);
++        command_processor_.BindExternalComputePipeline(depth8 ? depth8_pipeline_ : wide ? wide_pipeline_ : direct_pipeline_);
+         auto& buf = command_processor_.deferred_command_buffer();
+         VkDescriptorSet sets[]{vulkan_texture.direct_set, source};
+         buf.CmdVkBindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, direct_layout_, 0, 2,
+@@ -1429,7 +1441,8 @@
+         const uint32_t gx = (width + group - 1) / group, gy = (height + 31) / 32;
+         buf.CmdVkDispatch(tag_load(true, 0, gx * gy, true), gx, gy, 1);
+         auto& work = harbour_gpu::probe.work;
+-        if (wide) ++work.wide_loads;
++        if (depth8) ++work.depth8_loads;
++        else if (wide) ++work.wide_loads;
+         else ++work.image_loads;
+         return true;
+       }
+@@ -3195,6 +3208,27 @@
+         vulkan_device, direct_layout_, harbour_direct64, sizeof(harbour_direct64));
+     return wide_pipeline_ != VK_NULL_HANDLE;
+   };
++  auto enable_depth8 = [&]() {
++    if (!ready) return false;
++    VkFormatProperties props{};
++    ifn.vkGetPhysicalDeviceFormatProperties(physical_device, VK_FORMAT_R32_SFLOAT, &props);
++    constexpr auto required = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
++    if ((props.optimalTilingFeatures & required) != required) return false;
++    auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties>(
++        ifn.vkGetInstanceProcAddr(vulkan_device->vulkan_instance()->instance(),
++                                  "vkGetPhysicalDeviceImageFormatProperties"));
++    VkImageFormatProperties limits{};
++    if (!query || query(physical_device, VK_FORMAT_R32_SFLOAT, VK_IMAGE_TYPE_2D,
++                        VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSFER_DST_BIT |
++                        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
++                        VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT, &limits) ||
++        limits.maxExtent.width < 1200 || limits.maxExtent.height < 960) return false;
++    depth8_pipeline_ = ui::vulkan::util::CreateComputePipeline(
++        vulkan_device, direct_layout_, harbour_direct_depth, sizeof(harbour_direct_depth));
++    return depth8_pipeline_ != VK_NULL_HANDLE;
++  };
++  bool depth8_ready = enable_depth8();
++  __android_log_print(ANDROID_LOG_ERROR, "HarbourDirect", "depth8=%d", int(depth8_ready));
+   bool wide_ready = enable_wide();
+   __android_log_print(ANDROID_LOG_ERROR, "HarbourDirect", "ready=%d wide=%d",
+                       int(ready), int(wide_ready));

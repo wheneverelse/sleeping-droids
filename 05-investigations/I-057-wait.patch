@@ -1,0 +1,44 @@
+--- a/src/graphics/command_processor.cpp
++++ b/src/graphics/command_processor.cpp
+@@ -10,6 +10,7 @@
+  */
+ 
+ #include "harbour_cost.h"
++#include "harbour_wait.h"
+ 
+ #include <algorithm>
+ #include <cinttypes>
+@@ -216,6 +217,7 @@
+     uint32_t write_ptr_index = write_ptr_index_.load();
+     if (write_ptr_index == 0xBAADF00D || read_ptr_index_ == write_ptr_index) {
+       SCOPE_profile_cpu_i("gpu", "rex::graphics::CommandProcessor::Stall");
++      harbour_wait::Timer wait_scope(harbour_wait::pending.ring);
+       harbour::Timer ring_wait(harbour::frame.ring);
+       // We've run out of commands to execute.
+       // We spin briefly here waiting for new ones, as the overhead of waiting
+@@ -986,6 +988,7 @@
+                                                        uint32_t count) {
+   SCOPE_profile_cpu_f("gpu");
+ 
++  harbour_wait::Timer wait_scope(harbour_wait::pending.reg);
+   harbour::Timer register_wait(harbour::frame.reg);
+   // wait until a register or memory location is a specific value
+ 
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -5095,6 +5095,7 @@
+     // order."
+     VkResult wait_result;
+     {
++      harbour_wait::Timer wait_scope(harbour_wait::pending.fence);
+       harbour::Timer span(harbour::frame.fence);
+       wait_result = dfn.vkWaitForFences(device, uint32_t(await_submission - submission_completed_),
+                             submissions_in_flight_fences_.data(), VK_TRUE, UINT64_MAX);
+@@ -5578,6 +5579,7 @@
+       REXGPU_ERROR("Failed to reset a Vulkan submission fence");
+       return false;
+     }
++    timing.waits = harbour_wait::take();
+     timing.issue = harbour::now();
+     timing.issue_cpu = harbour::now(CLOCK_THREAD_CPUTIME_ID);
+     VkResult submit_result;

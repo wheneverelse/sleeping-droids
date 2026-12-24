@@ -9,8 +9,8 @@ import java.util.Locale;
 /** Two separate touch targets. Only redraw when sampled or tapped. */
 final class FramePanel extends View {
     private static final int CREAM=0xfffff2da, GOLD=0xffffbf69, MUTED=0xffbbc6c6;
-    private static final int[] INK={GOLD,0xff75dccf,0xffff816b};
-    private static final String[] NAMES={"GPU","CPU","HANDOFF"};
+    private static final int[] INK={0xffefbf77,0xff82cec7,0xffee968a};
+    private static final String[] NAMES={"GPU","CPU","FRAME DELAY"};
     private final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path tile=new Path();
     private final Shader lacquer=new LinearGradient(0,0,96,42,
@@ -167,7 +167,23 @@ final class FramePanel extends View {
 
         private int hintAlpha=255;
         private android.animation.ValueAnimator fade;
-        Graphs(Context context){super(context);}
+        private static final float LEFT=62, RIGHT=176, PLOT_HEIGHT=19;
+        private final Path trace=new Path(), area=new Path();
+        private final Shader[] history=new Shader[3], wash=new Shader[3];
+
+        Graphs(Context context){
+            super(context);
+            for(int i=0;i<INK.length;i++){
+                int rgb=INK[i]&0xffffff;
+                float bottom=bottom(i);
+                history[i]=new LinearGradient(LEFT,0,RIGHT,0,
+                    rgb|0x90000000,INK[i],Shader.TileMode.CLAMP);
+                wash[i]=new LinearGradient(0,bottom-PLOT_HEIGHT,0,bottom,
+                    rgb|0x43000000,rgb|0x06000000,Shader.TileMode.CLAMP);
+            }
+        }
+
+        private float bottom(int row){return 58+row*29;}
 
         void resetHint(){
             if(fade!=null)fade.cancel();
@@ -201,7 +217,7 @@ final class FramePanel extends View {
             values[2][head]=us<0?-1:us/1000f;
             delay=us<0?"N/A":String.format(Locale.US,us>=100000?"%.0f ms":"%.1f ms",us/1000.);
             setContentDescription(model+", "+ram+", "+driver+", "+advice+". Last 30 seconds. GPU "+gpu+", CPU "+cpu+
-                ", frame handoff "+delay+". Hide graphs");
+                ", frame delay "+delay+". Hide graphs");
             if(getVisibility()==VISIBLE)invalidate();
         }
 
@@ -217,7 +233,7 @@ final class FramePanel extends View {
             if(hintAlpha>0)fit(c,advice,204,28,8.5f,92,(colour&0xffffff)|(hintAlpha<<24));
             brush.setColor(0x33fff2da);
             c.drawRect(10,35,204,35.6f,brush);
-            int scale=50;
+            long scale=50;
             for(int i=0;i<SIZE;i++){
                 if(time[head]-time[i]<=30000)
                     while(values[2][i]>scale)scale*=2;
@@ -227,30 +243,69 @@ final class FramePanel extends View {
             row(c,2,delay,scale);
         }
 
-        private void row(Canvas c,int row,String current,int max){
-            float bottom=59+row*29;
+        private void row(Canvas c,int row,String current,long max){
+            float bottom=bottom(row), top=bottom-PLOT_HEIGHT;
+            int ink=INK[row], rgb=ink&0xffffff;
+            brush.setColor(rgb|0x0d000000);
+            c.drawRoundRect(5,top-3,209,bottom+3,4,4,brush);
             brush.setTextAlign(Paint.Align.LEFT);
-            label(c,NAMES[row],10,bottom-13,9,INK[row]);
-            label(c,current,10,bottom-1,12,CREAM);
+            label(c,NAMES[row],10,top+6,row==2?8:9,ink);
+            fit(c,current,10,bottom,12,50,CREAM);
             brush.setTextAlign(Paint.Align.RIGHT);
-            label(c,max+(row==2?"":"%"),205,bottom-14,8,MUTED);
-            label(c,"0",205,bottom,8,MUTED);
-            brush.setStrokeWidth(.55f);
-            brush.setColor(0x45fff2da);
-            for(int i=0;i<=2;i++)c.drawLine(62,bottom-i*9,181,bottom-i*9,brush);
+            fit(c,max+(row==2?" ms":"%"),204,top+4,8,24,MUTED);
+            label(c,"0",204,bottom+1,8,MUTED);
+            brush.setColor(rgb|0x38000000);
+            c.drawRect(LEFT,top,RIGHT,top+.5f,brush);
+            c.drawRect(LEFT,bottom-.5f,RIGHT,bottom,brush);
+            brush.setColor(rgb|0x23000000);
+            for(float x=LEFT;x<RIGHT;x+=6)c.drawRect(x,top+9.25f,x+3,top+9.75f,brush);
+
+            // Close each contiguous run independently. Missing readings leave a gap.
+            trace.rewind();
+            area.rewind();
             long previous=-1;
             float px=0,py=0;
-            brush.setStrokeWidth(1.45f);
-            brush.setColor(INK[row]);
             for(int i=1;i<=SIZE;i++){
                 int k=(head+i)%SIZE;
                 long age=time[head]-time[k];
                 float value=values[row][k];
-                if(time[k]==0 || age>30000 || value<0){previous=-1;continue;}
-                float x=181-age*119f/30000, y=bottom-18*Math.min(value/max,1);
-                if(previous>=0 && time[k]-previous<1800)c.drawLine(px,py,x,y,brush);
-                c.drawCircle(x,y,k==head?2f:.8f,brush);
+                boolean valid=time[k]!=0 && age<=30000 && value>=0;
+                if(previous>=0 && (!valid || time[k]-previous>=1800)){
+                    area.lineTo(px,bottom);
+                    area.close();
+                    previous=-1;
+                }
+                if(!valid)continue;
+                float x=RIGHT-age*(RIGHT-LEFT)/30000f;
+                float y=bottom-PLOT_HEIGHT*Math.min(value/max,1);
+                if(previous<0){
+                    area.moveTo(x,bottom);
+                    trace.moveTo(x,y);
+                }
+                area.lineTo(x,y);
+                trace.lineTo(x,y);
                 px=x;py=y;previous=time[k];
+            }
+            if(previous>=0){
+                area.lineTo(px,bottom);
+                area.close();
+            }
+            brush.setColor(0xffffffff);
+            brush.setShader(wash[row]);
+            c.drawPath(area,brush);
+            brush.setShader(history[row]);
+            brush.setStyle(Paint.Style.STROKE);
+            brush.setStrokeWidth(1.6f);
+            brush.setStrokeJoin(Paint.Join.ROUND);
+            c.drawPath(trace,brush);
+            brush.setShader(null);
+            brush.setStyle(Paint.Style.FILL);
+            brush.setStrokeJoin(Paint.Join.MITER);
+            if(previous>=0){
+                brush.setColor(rgb|0x40000000);
+                c.drawCircle(px,py,3.8f,brush);
+                brush.setColor(ink);
+                c.drawCircle(px,py,2.1f,brush);
             }
         }
     }

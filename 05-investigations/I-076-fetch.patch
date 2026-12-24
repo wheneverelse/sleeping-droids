@@ -1,0 +1,46 @@
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4279,6 +4279,8 @@
+         unsigned reason=deferred_command_buffer_.InspectVertexPacket(shared_memory_->buffer(),vertex_bytes);
+         ++audit.reason[reason];
+         if(!reason) {
++          if(late_work.prior_vs==0xa405546194810226ULL)
++            late_work.fetch_hist[late_group-1].check(late_work.fetch_draw,late_work.fetch_dst,vertex_bytes);
+           if(!audit.first) audit.first=late_work.prior_vs;
+           if(late_work.prior_vs==audit.first)++audit.hits;
+         }
+@@ -4289,6 +4291,23 @@
+   auto& reads=late_work.overlap.reads;
+   ++reads.draws;
+   late_work.prior_vs=vertex_shader->ucode_data_hash();
++  if(late_work.prior_vs==0xa405546194810226ULL) {
++    auto& p=late_work.fetch_draw;
++    p.a94=regs.GetVertexFetch(94).address;
++    p.a95=regs.GetVertexFetch(95).address;
++    p.base=uint32_t(system_constants_.vertex_base_index);
++    p.lo=system_constants_.vertex_index_min;
++    p.hi=system_constants_.vertex_index_max;
++    p.count=primitive_processing_result.host_draw_vertex_count;
++    p.divisor=regs[XE_GPU_REG_SHADER_CONSTANT_000_X+16*4];
++    p.bias=regs[XE_GPU_REG_SHADER_CONSTANT_000_X+255*4];
++    using IB=PrimitiveProcessor::ProcessedIndexBufferType;
++    const auto type=primitive_processing_result.index_buffer_type;
++    p.kind=type==IB::kNone ? 0 : type==IB::kGuestDMA ?
++        (primitive_processing_result.host_index_format==xenos::IndexFormat::kInt16 ? 1 : 2) : 3;
++    p.simple=primitive_processing_result.host_vertex_shader_type==Shader::HostVertexShaderType::kVertex &&
++        !shader_32bit_index_dma && !memexport_writes_possible;
++  }
+   if(memexport_writes_possible || shader_32bit_index_dma) reads.unknown=true;
+   for(uint32_t i=0;i<rex::countof(constant_map_vertex.vertex_fetch_bitmap);++i) {
+     uint32_t bits=constant_map_vertex.vertex_fetch_bitmap[i], bit;
+--- a/src/graphics/vulkan/shared_memory.cpp
++++ b/src/graphics/vulkan/shared_memory.cpp
+@@ -275,6 +275,8 @@
+     return true;
+   }
+   auto& work = harbour_gpu::probe.work;
++  work.fetch_dst=upload_page_ranges.size()==1 ?
++      uint64_t(upload_page_ranges.front().first)<<page_size_log2() : UINT64_MAX;
+   work.overlap.upload(upload_page_ranges,page_size_log2());
+   unsigned before = work.passes;
+   // upload_page_ranges are sorted, use them to determine the range for the
